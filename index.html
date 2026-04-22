@@ -599,11 +599,11 @@
     pointer-events: none;
     border-radius: 8px;
   }
-  /* Terminal header bar */
+  /* Terminal footer bar (moved from top to bottom) */
   #start-screen::after {
-    content: 'VICAR_TERMINAL v2.0  //  █';
+    content: 'Lauren Olinger · v2.0';
     position: absolute;
-    top: -2px; left: 10px; right: 10px;
+    bottom: -2px; left: 10px; right: 10px;
     color: #ff66aa;
     font-size: 0.7em;
     letter-spacing: 2px;
@@ -611,7 +611,8 @@
     background: #0a0a12;
     border: 1px solid rgba(225,0,116,0.5);
     border-radius: 4px;
-    transform: translateY(-50%);
+    transform: translateY(50%);
+    text-align: center;
     text-shadow: 0 0 6px rgba(225,0,116,0.5);
   }
   #start-screen h1, #start-screen h2 {
@@ -776,20 +777,18 @@
     <div class="intro-page active" id="page1">
       <div class="term-page" style="align-items:center;text-align:center;">
         <h1 class="auv-title" style="margin:4px 0 0;font-size:3.2em;">A&ndash;<span class="you">YOU</span>&ndash;V</h1>
-        <div class="auv-def" style="margin:2px 0 4px;font-size:0.9em;">/ eɪ-juː-viː /</div>
+        <div class="auv-def" style="margin:2px 0 4px;font-size:0.9em;">/ ay-you-vee /</div>
         <div style="font-size:0.95em;color:#ff8fbc;margin-bottom:14px;">
           <strong style="color:#E10074;">A</strong>utonomous &middot;
           <strong style="color:#E10074;">U</strong>nderwater &middot;
           <strong style="color:#E10074;">V</strong>ehicle
         </div>
         <div class="t-spacer"></div>
-        <div class="t-line highlight typewrite">You are the AUV.</div>
         <div class="t-line typewrite" style="font-size:0.85em;color:#ffc8e0;">
           You are a VICAR AUV on a mission to</div>
         <div class="t-line typewrite" style="font-size:0.85em;color:#ffc8e0;">
           monitor USVI coral reefs.</div>
-        <div class="t-prompt">[ PRESS 🅰️ A / SPACE ]</div>
-        <div style="color:#9db5ca;font-size:0.75em;margin-top:6px;opacity:0.8;">❎ Press <b style="color:#3498db;">X</b> to skip to menu</div>
+        <div class="t-prompt">[ PRESS A ]</div>
       </div>
       <div class="term-dots">
         <div class="dot active" onclick="showPage(0)"></div>
@@ -805,13 +804,13 @@
         <!-- Xbox controller diagram -->
         <svg id="ctrl-diag" viewBox="0 0 500 260" style="width:100%;max-width:100%;margin:0 auto;display:block;" preserveAspectRatio="xMidYMid meet">
           <!-- Trigger labels above controller -->
-          <text x="150" y="18" font-family="Courier" font-size="12" font-weight="bold" fill="#88ddff" text-anchor="middle">BRAKE</text>
-          <text x="350" y="18" font-family="Courier" font-size="12" font-weight="bold" fill="#ff8fbc" text-anchor="middle">BOOST</text>
+          <text x="150" y="16" font-family="Courier" font-size="14" font-weight="bold" fill="#88ddff" text-anchor="middle">BRAKE</text>
+          <text x="350" y="16" font-family="Courier" font-size="14" font-weight="bold" fill="#ff8fbc" text-anchor="middle">BOOST</text>
           <!-- Trigger shoulder bumpers -->
-          <rect x="130" y="26" width="40" height="14" rx="4" fill="#2a3340" stroke="#666"/>
-          <text x="150" y="37" font-family="Courier" font-size="11" font-weight="bold" fill="#88ddff" text-anchor="middle">LT</text>
-          <rect x="330" y="26" width="40" height="14" rx="4" fill="#2a3340" stroke="#666"/>
-          <text x="350" y="37" font-family="Courier" font-size="11" font-weight="bold" fill="#ff8fbc" text-anchor="middle">RT</text>
+          <rect x="130" y="24" width="40" height="16" rx="4" fill="#2a3340" stroke="#666"/>
+          <text x="150" y="36" font-family="Courier" font-size="12" font-weight="bold" fill="#88ddff" text-anchor="middle">LT</text>
+          <rect x="330" y="24" width="40" height="16" rx="4" fill="#2a3340" stroke="#666"/>
+          <text x="350" y="36" font-family="Courier" font-size="12" font-weight="bold" fill="#ff8fbc" text-anchor="middle">RT</text>
           <!-- Controller body -->
           <path d="M120,90 Q120,50 185,55 L315,55 Q380,50 380,90 L380,175 Q380,230 315,225 L280,210 Q250,205 220,210 L185,225 Q120,230 120,175 Z"
                 fill="#1f2430" stroke="#E10074" stroke-width="2"/>
@@ -836,20 +835,20 @@
           <text x="325" y="99" font-family="Courier" font-size="12" font-weight="bold" fill="#1a1a1a" text-anchor="middle">Y</text>
           <!-- Label callouts -->
           <!-- L-stick: STEER (left side) -->
-          <line x1="155" y1="110" x2="95" y2="110" stroke="#ff66aa" stroke-width="1.5" stroke-dasharray="4,3"/>
-          <text x="90" y="114" font-family="Courier" font-size="12" font-weight="bold" fill="#ff66aa" text-anchor="end">STEER</text>
+          <line x1="155" y1="110" x2="85" y2="110" stroke="#ff66aa" stroke-width="1.5" stroke-dasharray="4,3"/>
+          <text x="80" y="115" font-family="Courier" font-size="14" font-weight="bold" fill="#ff66aa" text-anchor="end">STEER</text>
           <!-- Y: ASCEND (top right) -->
-          <line x1="336" y1="95" x2="420" y2="70" stroke="#f1c40f" stroke-width="1.5" stroke-dasharray="4,3"/>
-          <text x="425" y="74" font-family="Courier" font-size="12" font-weight="bold" fill="#f1c40f">Y = ASCEND</text>
+          <line x1="336" y1="95" x2="395" y2="70" stroke="#f1c40f" stroke-width="1.5" stroke-dasharray="4,3"/>
+          <text x="400" y="75" font-family="Courier" font-size="14" font-weight="bold" fill="#f1c40f">Y = ASCEND</text>
           <!-- B: DIVE (right) -->
-          <line x1="356" y1="115" x2="420" y2="115" stroke="#e74c3c" stroke-width="1.5" stroke-dasharray="4,3"/>
-          <text x="425" y="119" font-family="Courier" font-size="12" font-weight="bold" fill="#e74c3c">B = DIVE!</text>
+          <line x1="356" y1="115" x2="410" y2="115" stroke="#e74c3c" stroke-width="1.5" stroke-dasharray="4,3"/>
+          <text x="415" y="120" font-family="Courier" font-size="14" font-weight="bold" fill="#e74c3c">B = DIVE!</text>
           <!-- A: SELECT / NEXT (bottom right) -->
-          <line x1="336" y1="135" x2="420" y2="160" stroke="#3bb94d" stroke-width="1.5" stroke-dasharray="4,3"/>
-          <text x="425" y="164" font-family="Courier" font-size="12" font-weight="bold" fill="#3bb94d">A = SELECT</text>
+          <line x1="336" y1="135" x2="395" y2="160" stroke="#3bb94d" stroke-width="1.5" stroke-dasharray="4,3"/>
+          <text x="400" y="165" font-family="Courier" font-size="14" font-weight="bold" fill="#3bb94d">A = SELECT</text>
         </svg>
         <div class="t-line highlight typewrite" style="text-align:center;margin-top:4px;">Get familiar with the controls.</div>
-        <div class="t-prompt">[ PRESS 🅰️ A / SPACE ]</div>
+        <div class="t-prompt">[ PRESS A ]</div>
       </div>
       <div class="term-dots">
         <div class="dot" onclick="showPage(0)"></div>
@@ -860,23 +859,23 @@
 
     <!-- PAGE 3: Mode picker -->
     <div class="intro-page" id="page3">
-      <div class="term-page" style="align-items:center;text-align:center;padding:4px 0;">
+      <div class="term-page" style="align-items:center;justify-content:center;text-align:center;padding:4px 0;">
         <div class="t-head typewrite" style="margin-bottom:10px;">&gt; SELECT.MODE</div>
-        <div id="mode-picker" style="display:flex;flex-direction:column;gap:10px;width:100%;margin:4px 0;">
-          <div class="mode-option" data-mode="tutorial" data-idx="0" onclick="selectMode(0); confirmMode();">
+        <div id="mode-picker" style="display:flex;flex-direction:row;gap:14px;width:100%;max-width:560px;margin:4px auto;justify-content:center;align-items:stretch;">
+          <div class="mode-option" data-mode="tutorial" data-idx="0" style="flex:1;" onclick="selectMode(0); confirmMode();">
             <div class="mode-label">TUTORIAL</div>
             <div class="mode-desc">Learn to pilot the AUV step-by-step</div>
           </div>
-          <div class="mode-option" data-mode="mission" data-idx="1" onclick="selectMode(1); confirmMode();">
+          <div class="mode-option" data-mode="mission" data-idx="1" style="flex:1;" onclick="selectMode(1); confirmMode();">
             <div class="mode-label">MISSION</div>
             <div class="mode-desc">Two timed surveys — compete for a high score</div>
           </div>
-          <div class="mode-option" data-mode="zen" data-idx="2" onclick="selectMode(2); confirmMode();">
+          <div class="mode-option" data-mode="zen" data-idx="2" style="flex:1;" onclick="selectMode(2); confirmMode();">
             <div class="mode-label">ZEN MODE</div>
             <div class="mode-desc">Infinite chill dive — photograph the reef forever</div>
           </div>
         </div>
-        <div class="t-prompt" style="margin-top:6px;">[ &lt;&gt; SWITCH · 🅰️ A / ENTER TO CONFIRM ]</div>
+        <div class="t-prompt" style="margin-top:6px;">[ &lt;&gt; SWITCH · A TO CONFIRM ]</div>
         <div id="mode-fact" style="color:#ff8fbc;font-family:'Courier New',monospace;font-size:0.72em;margin-top:10px;padding:6px 10px;border-top:1px dashed rgba(225,0,116,0.3);letter-spacing:0.5px;line-height:1.4;min-height:2.4em;">DID YOU KNOW? …</div>
       </div>
       <div class="term-dots">
@@ -915,7 +914,7 @@
     <div class="fact-box" id="s-fact"></div>
     <div id="s-leaderboard" class="leaderboard"></div>
     <div class="end-actions">
-      <button class="btn" onclick="redeployMission()">🅰️ REDEPLOY</button>
+      <button class="btn" onclick="redeployMission()">A · REDEPLOY</button>
       <button class="btn-outline" onclick="startGame()">☰ MAIN MENU</button>
     </div>
   </div>
@@ -930,7 +929,7 @@
       <span style="color:#ffd166;">⚠️ This one counts for the high score!</span>
     </div>
     <div class="end-actions">
-      <button class="btn" onclick="continueToMission2()">🅰️ A · SWAP &amp; CONTINUE</button>
+      <button class="btn" onclick="continueToMission2()">A · SWAP &amp; CONTINUE</button>
       <button class="btn-outline" onclick="startGame()">☰ MAIN MENU</button>
     </div>
   </div>
@@ -948,7 +947,7 @@
     </div>
     <div id="f-leaderboard" class="leaderboard"></div>
     <div class="end-actions">
-      <button class="btn" onclick="redeployMission()">🅰️ REDEPLOY</button>
+      <button class="btn" onclick="redeployMission()">A · REDEPLOY</button>
       <button class="btn-outline" onclick="startGame()">☰ MAIN MENU</button>
     </div>
   </div>
@@ -1481,10 +1480,13 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') inputState.slower = true;
   if (e.key === 'Shift') inputState.boost = 1;
   if (e.key === 'Control') inputState.brake = 1;
-  // X key skips straight to the mode menu
+  // X key:
+  //   - menu: skip straight to the mode menu
+  //   - zen: bail back to the main menu
   if ((e.key === 'x' || e.key === 'X') && !e.repeat) {
     const menuActive = document.getElementById('start-screen').classList.contains('active');
     if (menuActive) skipDemoToMission();
+    else if (game && game.phase === 'zen') startGame();
   }
   // Page 3 (mode picker) — left/right switches selection (W/S also accepted).
   // Don't hijack these keys if the tutorial demo is running (it uses W/S for altitude).
@@ -1689,10 +1691,16 @@ function pollGamepad() {
   if (inPreviewOrGame && yPressed) inputState.ascend = true;
   gpYPrev = yPressed;
 
-  // X button (edge-triggered) — skip demo when on main menu / demo page
+  // X button (edge-triggered):
+  //   - On main menu / demo page: skip straight to the mode picker
+  //   - In zen mode: bail back to the main menu
   const xPressed = gp.buttons[2] && gp.buttons[2].pressed;
-  if (xPressed && !gpXPrev && menuActive) {
-    skipDemoToMission();
+  if (xPressed && !gpXPrev) {
+    if (menuActive) {
+      skipDemoToMission();
+    } else if (game && game.phase === 'zen') {
+      startGame();
+    }
   }
   gpXPrev = xPressed;
 }
@@ -3209,30 +3217,56 @@ function drawIntroPracticeLabels(g) {
 function drawZone(terrain, scrollX, zs) {
   const W=canvas.width,H=canvas.height,si=Math.floor(scrollX/4);
   if(!game||game.phase==='success'||game.phase==='fail')return;
-  // Fainter during descent (preview), full opacity during survey
+  // High-contrast zone visuals — applied in ALL modes (descend/survey/zen).
+  // Boosted alpha + thicker dashed outline + a brighter inner highlight band
+  // so the imaging zone reads clearly at a glance.
   const previewMode = game.phase !== 'survey';
-  ctx.save(); ctx.globalAlpha = previewMode ? 0.06 : 0.10; ctx.beginPath();
+  ctx.save();
+  // Base pink fill
+  ctx.globalAlpha = previewMode ? 0.35 : 0.55;
+  ctx.beginPath();
   for(let px=0;px<=W;px+=4){const ti=si+Math.floor(px/4);if(ti<0||ti>=terrain.length)continue;const ry=terrain[ti]*H;px===0?ctx.moveTo(px,ry-zs-20):ctx.lineTo(px,ry-zs-20);}
   for(let px=W;px>=0;px-=4){const ti=si+Math.floor(px/4);if(ti<0||ti>=terrain.length)continue;ctx.lineTo(px,terrain[ti]*H-20);}
   ctx.closePath();ctx.fillStyle=PINK;ctx.fill();
-  ctx.globalAlpha = previewMode ? 0.2 : 0.3;
-  ctx.setLineDash([8,8]);ctx.strokeStyle=PINK;ctx.lineWidth=1.5;
+  // Inner highlight band — bright centerline stripe to draw the eye
+  ctx.globalAlpha = previewMode ? 0.25 : 0.40;
+  ctx.fillStyle = '#ffd9ec';
+  ctx.beginPath();
+  for(let px=0;px<=W;px+=4){const ti=si+Math.floor(px/4);if(ti<0||ti>=terrain.length)continue;const ry=terrain[ti]*H;const topY=ry-zs-20;const botY=ry-20;const midY=(topY+botY)/2;px===0?ctx.moveTo(px,midY-3):ctx.lineTo(px,midY-3);}
+  for(let px=W;px>=0;px-=4){const ti=si+Math.floor(px/4);if(ti<0||ti>=terrain.length)continue;const ry=terrain[ti]*H;const topY=ry-zs-20;const botY=ry-20;const midY=(topY+botY)/2;ctx.lineTo(px,midY+3);}
+  ctx.closePath();ctx.fill();
+  // Thicker dashed outlines for top + bottom zone edges
+  ctx.globalAlpha = previewMode ? 0.75 : 0.95;
+  ctx.setLineDash([10,6]);ctx.strokeStyle=PINK;ctx.lineWidth=3;
   ctx.beginPath();for(let px=0;px<=W;px+=4){const ti=si+Math.floor(px/4);if(ti<0||ti>=terrain.length)continue;px===0?ctx.moveTo(px,terrain[ti]*H-zs-20):ctx.lineTo(px,terrain[ti]*H-zs-20);}ctx.stroke();
   ctx.beginPath();for(let px=0;px<=W;px+=4){const ti=si+Math.floor(px/4);if(ti<0||ti>=terrain.length)continue;px===0?ctx.moveTo(px,terrain[ti]*H-20):ctx.lineTo(px,terrain[ti]*H-20);}ctx.stroke();
   ctx.setLineDash([]);
-  // "TARGET ZONE" label during descent preview
+  // "TARGET ALTITUDE" label during descent preview — fades out after 5s
+  // so it doesn't linger after the player has gotten the gist.
   if (previewMode) {
-    const midTi = si + Math.floor(W * 0.6 / 4);
-    if (midTi >= 0 && midTi < terrain.length) {
-      const midReefY = terrain[midTi] * H;
-      const zoneMidY = midReefY - zs/2 - 20;
-      ctx.globalAlpha = 0.8;
-      ctx.fillStyle = PINK;
-      ctx.font = 'bold 11px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('◄ TARGET ALTITUDE ►', W * 0.6, zoneMidY + 4);
-      ctx.textAlign = 'left';
+    if (game.targetAltShownAt === undefined) game.targetAltShownAt = game.missionTime || 0;
+    const elapsed = (game.missionTime || 0) - game.targetAltShownAt;
+    const FADE_START = 4, FADE_END = 5;
+    let labelAlpha;
+    if (elapsed < FADE_START) labelAlpha = 0.8;
+    else if (elapsed < FADE_END) labelAlpha = 0.8 * (1 - (elapsed - FADE_START) / (FADE_END - FADE_START));
+    else labelAlpha = 0;
+    if (labelAlpha > 0.01) {
+      const midTi = si + Math.floor(W * 0.6 / 4);
+      if (midTi >= 0 && midTi < terrain.length) {
+        const midReefY = terrain[midTi] * H;
+        const zoneMidY = midReefY - zs/2 - 20;
+        ctx.globalAlpha = labelAlpha;
+        ctx.fillStyle = PINK;
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('◄ TARGET ALTITUDE ►', W * 0.6, zoneMidY + 4);
+        ctx.textAlign = 'left';
+      }
     }
+  } else {
+    // Reset the timer the moment we leave preview so re-deploying restarts the fade.
+    game.targetAltShownAt = undefined;
   }
   ctx.restore();
 }
@@ -3244,22 +3278,26 @@ function drawZone(terrain, scrollX, zs) {
 function drawHUD(g) {
   const W=canvas.width,H=canvas.height;
 
-  // === TOP: LARGE FACT BANNER ===
+  // === FACT BANNER ===
   // Only in zen (or intro, for completeness). Mission phases suppress the fact
   // banner so the HUD doesn't get crowded during timed gameplay.
-  if (g.factTimer > 0 && g.currentFact && (g.phase === 'zen' || g.phase === 'intro')) {
+  // Position: BOTTOM-CENTER for zen so it doesn't collide with the RECORDING
+  // indicator / challenge banner at the top. Also suppressed whenever a zen
+  // challenge is active so the two never render simultaneously.
+  if (g.factTimer > 0 && g.currentFact && (g.phase === 'zen' || g.phase === 'intro') && !g.zenChallenge) {
     const fadeIn = Math.min(1, g.factTimer < 0.4 ? g.factTimer * 2.5 : 1);
     const fadeOut = g.factTimer > 3.5 ? 1 : Math.min(1, g.factTimer * 2);
     const a = Math.min(fadeIn, fadeOut);
     ctx.save(); ctx.globalAlpha = a * 0.96;
-    const fw = W - 24, fh = 58;
-    const fx = 12, fy = 12;
+    const fw = Math.min(W - 40, 560), fh = 58;
+    const fx = (W - fw) / 2;
+    const fy = (g.phase === 'zen') ? (canvas.height - fh - 20) : 12;
     ctx.fillStyle = 'rgba(0, 30, 60, 0.92)';
     ctx.beginPath(); ctx.roundRect(fx, fy, fw, fh, 12); ctx.fill();
     ctx.strokeStyle = '#00d4ff'; ctx.lineWidth = 2; ctx.stroke();
     // Label
     ctx.fillStyle = '#00d4ff'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'left';
-    ctx.fillText('💡 DID YOU KNOW?', fx + 18, fy + 18);
+    ctx.fillText('DID YOU KNOW?', fx + 18, fy + 18);
     // Fact text — larger, readable
     ctx.fillStyle = '#e8f4ff'; ctx.font = 'bold 16px sans-serif';
     wrapTextLeft(ctx, g.currentFact, fx + 18, fy + 40, fw - 36, 18);
@@ -3286,9 +3324,11 @@ function drawHUD(g) {
   }
 
   // === TOP STRIP — score (right) + vertical BATTERY panel on left edge ===
+  // Zen mode hides score, battery, mission bar, and combo multiplier — it's a
+  // chill photography mode, not a scored run.
   const topStripH = 44;
   // LEFT EDGE — BATTERIES (vertical, large, important) — guaranteed in-frame
-  if (HR.battery) {
+  if (HR.battery && g.phase !== 'zen') {
   ctx.save();
   ctx.globalAlpha = revealAlpha('battery');
   const battPanelX = 14;
@@ -3377,8 +3417,8 @@ function drawHUD(g) {
   ctx.restore();
   } // end battery reveal gate
 
-  // RIGHT — SCORE (big, prominent) — only if revealed
-  if (HR.score) {
+  // RIGHT — SCORE (big, prominent) — only if revealed, hidden in zen
+  if (HR.score && g.phase !== 'zen') {
   ctx.save();
   ctx.globalAlpha = revealAlpha('score');
   ctx.fillStyle = 'rgba(5,10,22,0.75)';
@@ -3752,8 +3792,8 @@ function drawGateApproachHint(g) {
   ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center';
   ctx.fillText(`⚠  ${gateLabel} AHEAD — DIVE INTO PINK ZONE`, W / 2, by + 24);
   ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif';
-  if (needDive) ctx.fillText('🅱️ Press B (or stick DOWN) to dive', W / 2, by + 46);
-  else ctx.fillText('🅨 Press Y (or stick UP) to rise', W / 2, by + 46);
+  if (needDive) ctx.fillText('Press B (or stick DOWN) to dive', W / 2, by + 46);
+  else ctx.fillText('Press Y (or stick UP) to rise', W / 2, by + 46);
   ctx.textAlign = 'left';
   ctx.restore();
 }
@@ -3778,57 +3818,63 @@ function drawTutorialOverlay() {
   ctx.fillStyle = '#ff6b6b'; ctx.font = 'bold 14px sans-serif';
   ctx.fillText('⚠ AVOID CORALS, SHARKS, AND DIVERS ⚠', W/2, by + 78);
   ctx.fillStyle = '#ffd166'; ctx.font = 'bold 13px sans-serif';
-  ctx.fillText('Press 🅱️ B to DIVE · 🅨 Y to RISE · RT for THRUST', W/2, by + 104);
+  ctx.fillText('Press B to DIVE · Y to RISE · RT for THRUST', W/2, by + 104);
   ctx.textAlign = 'left';
   ctx.restore();
 }
 
 // ZEN: top-center "RECORDING" indicator. Red when in zone (actively imaging),
 // faded "CAMERA READY" when out of zone. This is the ONLY imaging feedback in zen.
+// Rendered as a distinct pill-shaped pill centered at the top, clear of the timer,
+// battery, mission bar, and challenge banner (which sits ~50px below).
 function drawZenRecordingIndicator(g) {
   const W = canvas.width;
   const t = Date.now() * 0.003;
   ctx.save();
-  const bw = 220, bh = 34;
-  const bx = (W - bw) / 2, by = 14;
+  const bw = 240, bh = 38;
+  const bx = (W - bw) / 2, by = 18;
+  const radius = bh / 2; // pill shape
   if (g.inZone) {
-    // RECORDING: solid red, blinking dot
+    // RECORDING: solid very-dark-red pill, blinking red dot
     const blink = Math.sin(t * 4) > 0;
-    ctx.fillStyle = 'rgba(20, 0, 0, 0.85)';
-    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 8); ctx.fill();
-    ctx.strokeStyle = '#ff2244'; ctx.lineWidth = 2;
-    ctx.shadowColor = '#ff2244'; ctx.shadowBlur = 14;
-    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 8); ctx.stroke();
+    ctx.fillStyle = 'rgba(30, 0, 5, 0.92)';
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, radius); ctx.fill();
+    ctx.strokeStyle = '#ff2244'; ctx.lineWidth = 2.5;
+    ctx.shadowColor = '#ff2244'; ctx.shadowBlur = 16;
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, radius); ctx.stroke();
     ctx.shadowBlur = 0;
     if (blink) {
       ctx.fillStyle = '#ff2244';
-      ctx.shadowColor = '#ff2244'; ctx.shadowBlur = 10;
-      ctx.beginPath(); ctx.arc(bx + 22, by + bh/2, 6, 0, Math.PI*2); ctx.fill();
+      ctx.shadowColor = '#ff2244'; ctx.shadowBlur = 12;
+      ctx.beginPath(); ctx.arc(bx + 24, by + bh/2, 7, 0, Math.PI*2); ctx.fill();
       ctx.shadowBlur = 0;
+    } else {
+      ctx.fillStyle = 'rgba(255,34,68,0.35)';
+      ctx.beginPath(); ctx.arc(bx + 24, by + bh/2, 7, 0, Math.PI*2); ctx.fill();
     }
-    ctx.fillStyle = '#ff6677';
+    ctx.fillStyle = '#ff8899';
     ctx.font = 'bold 16px Courier New,monospace';
     ctx.textAlign = 'left';
-    ctx.fillText('RECORDING', bx + 40, by + 22);
+    ctx.fillText('RECORDING', bx + 46, by + bh/2 + 6);
   } else {
-    // CAMERA READY: faded, subdued
-    ctx.globalAlpha = 0.55;
-    ctx.fillStyle = 'rgba(10, 20, 35, 0.75)';
-    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 8); ctx.fill();
-    ctx.strokeStyle = 'rgba(150, 180, 200, 0.6)'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 8); ctx.stroke();
-    ctx.fillStyle = 'rgba(200, 220, 240, 0.8)';
-    ctx.beginPath(); ctx.arc(bx + 22, by + bh/2, 5, 0, Math.PI*2); ctx.fill();
+    // CAMERA READY: pill, dimmer/near-black background, faded dot + text
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, radius); ctx.fill();
+    ctx.strokeStyle = 'rgba(170, 200, 220, 0.55)'; ctx.lineWidth = 1.75;
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, radius); ctx.stroke();
+    ctx.fillStyle = 'rgba(200, 220, 240, 0.6)';
+    ctx.beginPath(); ctx.arc(bx + 24, by + bh/2, 6, 0, Math.PI*2); ctx.fill();
     ctx.fillStyle = '#b0cade';
     ctx.font = 'bold 14px Courier New,monospace';
     ctx.textAlign = 'left';
-    ctx.fillText('CAMERA READY', bx + 40, by + 22);
+    ctx.fillText('CAMERA READY', bx + 46, by + bh/2 + 5);
   }
   ctx.textAlign = 'left';
   ctx.restore();
 }
 
-// ZEN: current challenge banner (below the RECORDING indicator)
+// ZEN: current challenge banner — positioned TOP-CENTER, ~50px below the
+// RECORDING indicator so the two read as a stacked HUD column and never overlap.
 function drawZenChallengeBanner(g) {
   if (!g.zenChallenge) return;
   const W = canvas.width;
@@ -3838,7 +3884,7 @@ function drawZenChallengeBanner(g) {
   ctx.save();
   ctx.globalAlpha = pulse;
   const bw = Math.min(460, W - 40), bh = 50;
-  const bx = (W - bw) / 2, by = 56;
+  const bx = (W - bw) / 2, by = 106;
   ctx.fillStyle = 'rgba(20, 40, 70, 0.88)';
   ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 10); ctx.fill();
   ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2;
@@ -3993,7 +4039,7 @@ function initGame(phase, missionIdx, baselineScore) {
   // Generous runway between spawn and the START gate — gives player time to dive into the zone
   const surveyStartX=900, surveyEndX=surveyStartX+surveyLen;
   const hazards=generateHazards(terrain,H,surveyStartX,surveyEndX);
-  const fish=generateFish(60,totalLen,H);
+  const fish=generateFish(20,totalLen,H);
   const bubbles=generateBubbles(25,H);
   const sharks = generateSharks(H, surveyStartX, surveyEndX);
   const divers = generateDivers(H, surveyStartX, surveyEndX);
@@ -4290,7 +4336,7 @@ function initZenGame() {
     height = Math.min(height, maxSafe);
     hazards.push({ x: hx, baseY, type, height, width, hit: false });
   }
-  const fish = generateFish(80, worldEnd, H);
+  const fish = generateFish(27, worldEnd, H);
   const bubbles = generateBubbles(25, H);
   const sharks = generateSharks(H, 300, worldEnd - 300);
   const divers = generateDivers(H, 300, worldEnd - 300);
@@ -4696,9 +4742,14 @@ function update(dt) {
   // intentionally suppress the fact overlay so it doesn't clutter the HUD.
   if (g.phase === 'zen') {
     if (g.missionTime >= g.nextFactTime && g.factTimer <= 0) {
-      g.currentFact = FACTS[(g.factIdx++) % FACTS.length];
-      g.factTimer = 5;
-      g.nextFactTime = g.missionTime + 12 + Math.random() * 4;
+      // Don't stack a fact on top of an active challenge — wait it out.
+      if (g.zenChallenge) {
+        g.nextFactTime = g.missionTime + 1.5;
+      } else {
+        g.currentFact = FACTS[(g.factIdx++) % FACTS.length];
+        g.factTimer = 5;
+        g.nextFactTime = g.missionTime + 12 + Math.random() * 4;
+      }
     }
   } else {
     // Ensure any stale fact banner from a previous run is cleared for mission phases
@@ -5010,9 +5061,16 @@ function update(dt) {
       g.comboMultiplier = 1; g.comboTime = 0;
     }
 
-    // Popup challenges every 20-30 seconds
+    // Popup challenges every 20-30 seconds. Hold off if a fact popup is on
+    // screen so the two overlays are never visible at once.
     if (!g.zenChallenge && g.missionTime >= g.zenNextChallengeAt) {
-      spawnZenChallenge(g);
+      const factShowing = g.factTimer > 0 && g.currentFact;
+      if (factShowing) {
+        // Retry after the fact fades
+        g.zenNextChallengeAt = g.missionTime + 1.5;
+      } else {
+        spawnZenChallenge(g);
+      }
     }
     if (g.zenChallenge) {
       const def = g.zenChallenge.def;
@@ -5349,8 +5407,8 @@ function render() {
     });
   }
 
-  // Combo multiplier badge next to AUV when active
-  if ((g.phase === 'survey' || g.phase === 'zen') && g.comboMultiplier > 1) {
+  // Combo multiplier badge next to AUV when active (hidden in zen — no scoring HUD)
+  if (g.phase === 'survey' && g.comboMultiplier > 1) {
     const t = Date.now() * 0.01;
     const pulse = 1 + Math.sin(t) * 0.1;
     ctx.save();
@@ -5373,6 +5431,15 @@ function render() {
   if (g.phase === 'zen') {
     drawZenRecordingIndicator(g);
     drawZenChallengeBanner(g);
+    // "Press X to exit" hint — small, faded, bottom-right corner
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = '#ffd3e6';
+    ctx.font = '12px Courier New,monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText('Press X to exit', canvas.width - 16, canvas.height - 14);
+    ctx.textAlign = 'left';
+    ctx.restore();
   }
   // Prompts
   if (g.phase === 'descend') {
@@ -5380,7 +5447,7 @@ function render() {
     if (g.descendTime < 5) {
       drawTutorialOverlay();
     } else {
-      drawPrompt('DIVE TO THE REEF!','🅱️ B to DIVE — RT for forward thrust');
+      drawPrompt('DIVE TO THE REEF!','B to DIVE — RT for forward thrust');
     }
   }
   // Approaching-gate helper — shows when player nears start/finish line but isn't in zone yet.
@@ -5392,7 +5459,7 @@ function render() {
   if (g.missionIntro && g.missionIntro.timer > 0) {
     drawMissionIntro(g);
   }
-  if (g.phase === 'ascend') drawPrompt('ASCEND TO THE BOAT!','🅨 Y to ASCEND — mission almost done!');
+  if (g.phase === 'ascend') drawPrompt('ASCEND TO THE BOAT!','Y to ASCEND — mission almost done!');
   // Celebration
   if(celebP.length>0)drawCeleb(1/60);
 }
