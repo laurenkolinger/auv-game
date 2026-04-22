@@ -1667,13 +1667,22 @@ function drawSpeedLines(speed) {
   ctx.strokeStyle = '#88ccff';
   ctx.lineWidth = 1;
   const t = Date.now() * 0.01;
-  for (let i = 0; i < 12; i++) {
+  const len = 30 + intensity * 60;
+  // Distribute streaks across the FULL canvas width so wide displays don't
+  // show all speed-lines piled against the left edge.
+  const cols = Math.max(1, Math.ceil(W / 140));
+  const rows = 12;
+  for (let i = 0; i < rows; i++) {
     const y = (i * 53 + t * speed * 3) % H;
-    const len = 30 + intensity * 60;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(len, y);
-    ctx.stroke();
+    for (let c = 0; c < cols; c++) {
+      // Offset every other row so streaks don't form vertical bands
+      const baseX = (c * (W / cols)) + ((i & 1) ? (W / cols) * 0.5 : 0);
+      const x = ((baseX - t * speed * 6) % W + W) % W;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + len, y);
+      ctx.stroke();
+    }
   }
   ctx.restore();
 }
@@ -2179,7 +2188,15 @@ function drawDiver(d, scrollX, buddyOffset) {
 }
 
 function drawFishE(f, scrollX) {
-  const x=f.x-scrollX*(0.5+f.speed*0.2), y=f.y+Math.sin(f.wobble)*8;
+  // Fish have a fixed population distributed across the fixed-length world,
+  // but each fish drifts in +X at its own speed and parallax < 1. Over time
+  // this piles visible fish against the right edge — especially noticeable
+  // on wide canvases where the cull window is wider. Wrap the on-screen x
+  // modulo the canvas width (like drawBubbles) so fish recycle evenly.
+  const rawX = f.x - scrollX * (0.5 + f.speed * 0.2);
+  const W = canvas.width;
+  const x = ((rawX % (W + 50)) + (W + 50)) % (W + 50) - 25;
+  const y = f.y + Math.sin(f.wobble) * 8;
   if(x<-25||x>canvas.width+25)return;
   ctx.save(); ctx.translate(x,y); const s=f.size;
   if(f.type==='turtle'){ctx.fillStyle='#2d6a4f';ctx.beginPath();ctx.ellipse(0,0,s,s*0.6,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#52b788';ctx.beginPath();ctx.ellipse(s*0.85,0,s*0.25,s*0.2,0,0,Math.PI*2);ctx.fill();}
