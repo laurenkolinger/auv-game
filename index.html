@@ -1,0 +1,4735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VICAR RangerBot Mission — You Are the AUV!</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a1628;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    min-height: 100vh;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    overflow: hidden;
+  }
+  /* Physics test variant badge — sits fixed top-left of the viewport */
+  #variant-badge {
+    position: fixed;
+    top: 10px; left: 10px;
+    padding: 6px 12px;
+    font-family: 'Courier New', monospace;
+    font-weight: bold;
+    font-size: 0.95em;
+    letter-spacing: 2px;
+    color: #fff;
+    border-radius: 6px;
+    z-index: 2000;
+    box-shadow: 0 0 12px rgba(0,0,0,0.4);
+    pointer-events: none;
+  }
+  #variant-badge .hint {
+    display: block;
+    font-size: 0.7em;
+    font-weight: normal;
+    color: rgba(255,255,255,0.8);
+    letter-spacing: 1px;
+    margin-top: 2px;
+  }
+  canvas {
+    display: block; border-radius: 12px;
+    box-shadow: 0 0 40px rgba(225,0,116,0.3), 0 0 80px rgba(0,150,255,0.15);
+  }
+  #ui-overlay {
+    position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+  }
+  .screen { pointer-events: auto; text-align: center; color: white; display: none; max-width: 620px; }
+  .screen.active { display: block; }
+  /* Fixed-size terminal window — looks like a physical monitor */
+  #start-screen.right-panel {
+    position: absolute;
+    top: 50%;
+    right: 4%;
+    transform: translateY(-50%);
+    width: 520px;
+    height: 540px;
+    max-width: 52%;
+    padding: 32px 28px 22px;
+    display: flex;
+    flex-direction: column;
+    transition: opacity 0.5s, transform 0.5s;
+  }
+  /* Page 2 (tutorial/demo): terminal slides off-screen so the tutorial uses the full canvas */
+  #start-screen.right-panel.demo-minimized {
+    transform: translateY(-50%) translateX(130%);
+    opacity: 0;
+    pointer-events: none;
+  }
+  /* Controller panel — centered on the right side (same slot as the original title terminal) */
+  #controller-overlay {
+    position: absolute;
+    top: 50%;
+    right: 4%;
+    transform: translateY(-50%);
+    width: 460px;
+    max-width: 44%;
+    pointer-events: none;
+    display: none;
+    z-index: 500;
+    background: #000;
+    border: 3px solid #E10074;
+    border-radius: 14px;
+    padding: 14px 16px;
+    box-shadow: 0 0 30px rgba(225, 0, 116, 0.55);
+    transition: opacity 0.3s;
+    opacity: 1;
+  }
+  /* Separate pink dialog box that moves around the screen per step */
+  #dialog-panel {
+    position: absolute;
+    width: 260px;
+    max-width: 26%;
+    pointer-events: none;
+    display: none;
+    z-index: 501;
+    background: linear-gradient(145deg, rgba(225, 0, 116, 0.98), rgba(155, 0, 80, 0.98));
+    border: 3px solid #ffbbdd;
+    border-radius: 12px;
+    padding: 8px 12px 6px;
+    box-shadow: 0 0 40px rgba(225, 0, 116, 0.7), 0 6px 20px rgba(0,0,0,0.5);
+    /* QUICK movement — snappy per-step repositioning */
+    transition:
+      top 0.35s cubic-bezier(0.2, 0.9, 0.3, 1),
+      left 0.35s cubic-bezier(0.2, 0.9, 0.3, 1),
+      right 0.35s cubic-bezier(0.2, 0.9, 0.3, 1),
+      bottom 0.35s cubic-bezier(0.2, 0.9, 0.3, 1),
+      transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1),
+      opacity 0.3s;
+    opacity: 1;
+  }
+  #dialog-panel.active, #controller-overlay.active { display: block; }
+  #dialog-panel.fading, #controller-overlay.fading { opacity: 0; }
+
+  .dp-headline {
+    display: inline;
+    color: rgba(255, 239, 158, 0.7);
+    font-family: 'Courier New', monospace;
+    font-size: 0.7em;
+    font-weight: normal;
+    letter-spacing: 1px;
+    margin-right: 8px;
+    vertical-align: baseline;
+  }
+  .dp-body {
+    color: #fff;
+    font-family: sans-serif;
+    font-size: 0.92em;
+    font-weight: 600;
+    text-align: center;
+    line-height: 1.28;
+    margin-bottom: 4px;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.5);
+  }
+  .dp-post {
+    color: #ffef9e;
+    font-family: sans-serif;
+    font-size: 0.95em;
+    font-weight: normal;
+    text-align: center;
+    padding: 6px 10px;
+    margin-bottom: 6px;
+    background: rgba(0,0,0,0.28);
+    border-radius: 8px;
+    min-height: 1em;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+  }
+  .dp-dots {
+    display: flex;
+    justify-content: center;
+    gap: 7px;
+    margin: 8px 0 4px;
+  }
+  .dp-dots .dp-dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: rgba(255,255,255,0.18);
+    border: 2px solid rgba(255,255,255,0.3);
+  }
+  .dp-dots .dp-dot.done { background: #ffef9e; border-color: #ffef9e; }
+  .dp-dots .dp-dot.current { background: #fff; border-color: #fff; box-shadow: 0 0 10px rgba(255,255,255,0.9); }
+  .dp-skip {
+    text-align: center;
+    color: rgba(255,255,255,0.85);
+    font-family: sans-serif;
+    font-size: 0.75em;
+    margin-top: 4px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(255,255,255,0.18);
+  }
+  .dp-skip b { color: #ffef9e; }
+
+  /* Position presets — each dialog lands next to the element it explains.
+     AUV lives at ~22% from left, so dialogs cling to the right half, top edges, or far-left corner. */
+  /* Controller (right side, vertically centered): dialog sits at LEFT edge of controller panel */
+  .dp-pos-controller  { top: 50%; right: calc(4% + 470px); left: auto; bottom: auto; transform: translateY(-50%); }
+  /* Film bar (bottom HUD, right side): dialog sits just above it, right-of-center */
+  .dp-pos-film        { bottom: 120px; right: 30px; left: auto; top: auto; transform: none; }
+  /* Battery panel (left edge, top): dialog tucks in TOP-LEFT, just to the right of battery panel */
+  .dp-pos-battery     { top: 90px; left: 90px; right: auto; bottom: auto; transform: none; }
+  /* Speedometer (bottom-center): dialog sits just above it, slightly right of center */
+  .dp-pos-speedometer { bottom: 120px; left: 55%; right: auto; top: auto; transform: none; }
+  /* Timer (top-center): dialog sits BELOW the timer box with a clear gap */
+  .dp-pos-timer       { top: 88px; left: 50%; right: auto; bottom: auto; transform: translateX(-50%); }
+  /* Score (top-right): dialog sits BELOW the score box, clear of the panel */
+  .dp-pos-score       { top: 80px; right: 14px; left: auto; bottom: auto; transform: none; }
+  /* Final deploy — center-right, over the controller area */
+  .dp-pos-center      { top: 25%; right: calc(4% + 470px); left: auto; bottom: auto; transform: none; }
+  #controller-overlay.active { display: block; }
+  #controller-overlay.fading { opacity: 0; }
+  .co-headline {
+    color: #ffef9e;
+    font-family: 'Courier New', monospace;
+    font-size: 0.88em;
+    font-weight: bold;
+    text-align: center;
+    letter-spacing: 3px;
+    margin-bottom: 4px;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.5);
+  }
+  .co-body {
+    color: #fff;
+    font-family: sans-serif;
+    font-size: 1.25em;
+    font-weight: bold;
+    text-align: center;
+    letter-spacing: 0.5px;
+    line-height: 1.25;
+    margin-bottom: 6px;
+    padding: 0 6px;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+  }
+  .co-post {
+    color: #ffef9e;
+    font-family: sans-serif;
+    font-size: 0.95em;
+    font-weight: bold;
+    text-align: center;
+    padding: 4px 8px;
+    margin-bottom: 2px;
+    min-height: 1em;
+    background: rgba(0,0,0,0.25);
+    border-radius: 8px;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.6);
+  }
+  .co-caption {
+    text-align: center;
+    color: #ffef9e;
+    font-family: 'Courier New', monospace;
+    font-size: 1em;
+    font-weight: bold;
+    letter-spacing: 2.5px;
+    margin-top: 6px;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.5);
+  }
+  .co-dots {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin: 10px 0 4px;
+  }
+  .co-dots .co-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: rgba(255,255,255,0.2);
+    border: 2px solid rgba(255,255,255,0.35);
+  }
+  .co-dots .co-dot.done { background: #00ff88; border-color: #00ff88; }
+  .co-dots .co-dot.current { background: #ffd166; border-color: #fff; box-shadow: 0 0 10px rgba(255,209,102,0.8); animation: btnPulse 0.7s ease-in-out infinite; }
+  .co-skip {
+    text-align: center;
+    color: #9db5ca;
+    font-family: sans-serif;
+    font-size: 0.8em;
+    margin-top: 4px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(255,255,255,0.12);
+  }
+  .co-skip b { color: #3498db; }
+  /* BIG, BOLD highlight animation — unmistakable */
+  @keyframes btnPulse {
+    0%   { filter: drop-shadow(0 0 12px currentColor) drop-shadow(0 0 22px currentColor); transform: scale(1); }
+    50%  { filter: drop-shadow(0 0 32px currentColor) drop-shadow(0 0 48px currentColor); transform: scale(1.28); }
+    100% { filter: drop-shadow(0 0 12px currentColor) drop-shadow(0 0 22px currentColor); transform: scale(1); }
+  }
+  @keyframes ringPulse {
+    0%, 100% { stroke-opacity: 0.3; stroke-width: 4; r: 22; }
+    50%      { stroke-opacity: 1;   stroke-width: 7; r: 30; }
+  }
+  .co-highlight {
+    animation: btnPulse 0.55s ease-in-out infinite;
+    transform-origin: center;
+    transform-box: fill-box;
+  }
+  .co-ring {
+    animation: ringPulse 0.55s ease-in-out infinite;
+    fill: none;
+  }
+  #start-screen.fading-out { opacity: 0; transform: translateY(-50%) scale(0.95); pointer-events: none; }
+  /* Ensure start-screen is completely invisible when not active */
+  #start-screen:not(.active) { display: none !important; opacity: 0; pointer-events: none; }
+  /* Each page fills the terminal box */
+  #start-screen .intro-page.active {
+    display: flex !important;
+    flex-direction: column;
+    flex: 1;
+    height: 100%;
+    animation: pageSlide 0.25s ease-out;
+  }
+  /* Terminal page content */
+  .term-page {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    font-family: 'Courier New', monospace;
+    font-size: 15px;
+    color: #ffd3e6;
+    line-height: 1.65;
+    text-align: left;
+    padding: 8px 0;
+  }
+  .term-page .t-head {
+    color: #E10074;
+    font-size: 1.15em;
+    font-weight: bold;
+    letter-spacing: 2px;
+    margin-bottom: 10px;
+    text-shadow: 0 0 8px rgba(225,0,116,0.4);
+  }
+  .term-page .t-line { margin-bottom: 4px; min-height: 1.2em; }
+  .term-page .t-line.highlight { color: #ff66aa; }
+  .term-page .t-spacer { height: 8px; }
+  .term-page .t-prompt {
+    color: #ffd166;
+    margin-top: auto;
+    text-align: center;
+    font-size: 0.95em;
+    padding-top: 10px;
+    animation: cursorBlink 1.2s step-end infinite;
+  }
+  /* Page indicator dots */
+  .term-dots {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    margin-top: 8px;
+  }
+  .term-dots .dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: rgba(225,0,116,0.2);
+    border: 1.5px solid rgba(225,0,116,0.4);
+    cursor: pointer;
+  }
+  .term-dots .dot.active {
+    background: #E10074;
+    box-shadow: 0 0 8px rgba(225,0,116,0.6);
+  }
+  /* Deploy flash */
+  #deploy-flash {
+    position: absolute; inset: 0;
+    background: #E10074;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s;
+    z-index: 999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-family: 'Courier New', monospace;
+    font-size: 2em;
+    font-weight: bold;
+    letter-spacing: 4px;
+    text-shadow: 0 0 20px rgba(0,0,0,0.5);
+  }
+  #deploy-flash.show { opacity: 1; }
+  h1 { font-size: 2.8em; color: #E10074; text-shadow: 0 0 30px rgba(225,0,116,0.5); margin-bottom: 4px; }
+  h2 { font-size: 1.8em; color: #00d4ff; margin-bottom: 12px; }
+  .subtitle { font-size: 1.1em; color: #7ec8e3; margin-bottom: 14px; }
+  .btn {
+    background: linear-gradient(135deg, #E10074, #ff3399); color: white; border: none;
+    padding: 14px 36px; font-size: 1.2em; border-radius: 50px; cursor: pointer;
+    margin: 8px; transition: all 0.3s; font-weight: bold; text-transform: uppercase; letter-spacing: 2px;
+  }
+  .btn:hover, .btn:focus { transform: scale(1.08); box-shadow: 0 0 25px rgba(225,0,116,0.6); }
+  .btn-outline {
+    background: transparent; color: #7ec8e3; border: 2px solid rgba(126,200,227,0.4);
+    padding: 10px 28px; font-size: 1em; border-radius: 50px; cursor: pointer;
+    margin: 8px; transition: all 0.3s; font-weight: bold; text-transform: uppercase; letter-spacing: 1px;
+  }
+  .btn-outline:hover { border-color: #00d4ff; color: #fff; background: rgba(0,150,255,0.1); }
+  .info-box {
+    background: rgba(225,0,116,0.08); border: 1.5px solid rgba(225,0,116,0.35);
+    border-radius: 12px; padding: 14px 22px; margin: 12px auto; max-width: 520px;
+    text-align: left; color: #d0e8f5; font-size: 0.92em; line-height: 1.6;
+  }
+  .info-box .mt { color: #E10074; font-weight: bold; font-size: 1em; margin-bottom: 5px; text-transform: uppercase; letter-spacing: 1px; }
+  .info-box ul { margin: 5px 0 0 16px; padding: 0; }
+  .info-box li { margin-bottom: 3px; }
+  .info-box strong { color: #E10074; }
+  .info-box em { color: #00d4ff; font-style: normal; font-weight: bold; }
+  .ctrl-box {
+    background: rgba(0,150,255,0.08); border: 1.5px solid rgba(0,150,255,0.3);
+    border-radius: 12px; padding: 12px 20px; margin: 10px auto; max-width: 520px;
+    text-align: left; color: #a0c4d8; font-size: 0.88em; line-height: 1.45;
+  }
+  .ctrl-box .ct { color: #00d4ff; font-weight: bold; margin-bottom: 3px; }
+  .ctrl-row { display: flex; gap: 18px; }
+  .ctrl-row div { flex: 1; }
+  .ck { color: #ffd166; font-weight: bold; }
+  .ai-box {
+    background: rgba(0,255,136,0.06); border: 1.5px solid rgba(0,255,136,0.25);
+    border-radius: 12px; padding: 10px 18px; margin: 10px auto; max-width: 520px;
+    color: #88ddb5; font-size: 0.88em; line-height: 1.5; text-align: left;
+  }
+  .ai-box strong { color: #00ff88; }
+  /* Page dots */
+  .page-dots { display: flex; gap: 10px; justify-content: center; margin: 14px 0 6px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: rgba(255,255,255,0.15); cursor: pointer; transition: all 0.3s; border: 2px solid transparent; }
+  .dot.active { background: #E10074; border-color: #ff66aa; box-shadow: 0 0 8px rgba(225,0,116,0.5); }
+  .dot:hover { background: rgba(225,0,116,0.4); }
+  .nav-row { display: flex; gap: 12px; justify-content: center; align-items: center; margin-top: 4px; }
+  .intro-page { display: none; }
+  .intro-page.active { display: block; animation: pageSlide 0.4s ease-out; }
+  @keyframes pageSlide {
+    from { opacity: 0; transform: translateY(15px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .stats { font-size: 1.1em; color: #7ec8e3; margin: 6px 0; }
+  .stats span { color: #E10074; font-weight: bold; }
+  .fact-box {
+    background: rgba(0,100,180,0.3); border: 1px solid #00d4ff; border-radius: 10px;
+    padding: 10px 18px; margin: 12px auto; max-width: 450px; color: #b0dff5; font-size: 0.88em;
+  }
+  .fact-box strong { color: #00d4ff; }
+  .logo { font-size: 0.82em; color: #445; margin-top: 10px; }
+  .logo span { color: #E10074; }
+  .celeb-title { font-size: 2.3em; color: #ffd166; text-shadow: 0 0 30px rgba(255,209,102,0.5); margin-bottom: 2px; }
+  .celeb-sub { font-size: 1.1em; color: #00ff88; margin: 4px 0 12px; }
+  #fail-screen .celeb-title { color: #ff6b6b; }
+  /* Clean end-panel layout */
+  .end-panel {
+    background: linear-gradient(135deg, rgba(10,15,30,0.94), rgba(25,10,35,0.94));
+    border: 2px solid rgba(225,0,116,0.5);
+    border-radius: 12px;
+    padding: 22px 26px;
+    max-width: 560px;
+    width: 92%;
+    max-height: 92vh;
+    overflow-y: auto;
+    box-shadow: 0 0 40px rgba(225,0,116,0.3);
+  }
+  .highscore-msg {
+    display: none;
+    color: #ffd166;
+    font-weight: bold;
+    font-size: 1.15em;
+    letter-spacing: 3px;
+    margin: 8px 0;
+    text-shadow: 0 0 12px rgba(255,209,102,0.6);
+    animation: hsPulse 0.8s ease-in-out infinite;
+  }
+  .initials-entry {
+    display: none;
+    margin: 10px auto 4px;
+    padding: 14px;
+    background: rgba(255,209,102,0.08);
+    border: 1.5px solid rgba(255,209,102,0.45);
+    border-radius: 10px;
+    max-width: 330px;
+  }
+  .initials-entry.active { display: block; }
+  #initials-input {
+    font-family: 'Courier New', monospace;
+    font-size: 2.2em;
+    font-weight: bold;
+    letter-spacing: 12px;
+    text-align: center;
+    width: 180px;
+    padding: 4px 8px 4px 18px;
+    background: rgba(0,0,0,0.3);
+    border: 2px solid #ffd166;
+    border-radius: 8px;
+    color: #ffd166;
+    text-transform: uppercase;
+    outline: none;
+    margin-right: 8px;
+  }
+  #initials-input:focus { box-shadow: 0 0 15px rgba(255,209,102,0.5); }
+  @keyframes hsPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+  .end-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin: 10px 0 14px;
+  }
+  #fail-screen .end-grid { grid-template-columns: repeat(2, 1fr); max-width: 320px; margin: 10px auto 14px; }
+  .end-stat {
+    background: rgba(225,0,116,0.10);
+    border: 1px solid rgba(225,0,116,0.3);
+    border-radius: 8px;
+    padding: 8px 6px;
+    text-align: center;
+  }
+  .end-stat .es-label {
+    font-size: 0.7em;
+    color: #9db3c6;
+    letter-spacing: 1.5px;
+    margin-bottom: 2px;
+  }
+  .end-stat .es-value {
+    font-size: 1.5em;
+    color: #E10074;
+    font-weight: bold;
+    font-family: 'Courier New', monospace;
+  }
+  .score-block {
+    background: rgba(0,212,255,0.06);
+    border: 1px solid rgba(0,212,255,0.25);
+    border-radius: 10px;
+    padding: 12px;
+    margin: 10px 0;
+    text-align: center;
+  }
+  .score-block .es-label { font-size: 0.7em; color: #88a8c0; letter-spacing: 2px; }
+  .breakdown { font-size: 0.82em; color: #a0c4d8; margin: 6px 0; line-height: 1.5; }
+  .breakdown span { color: #ffd166; font-weight: bold; }
+  .total-score {
+    font-size: 2.4em;
+    color: #ffd166;
+    font-weight: bold;
+    font-family: 'Courier New', monospace;
+    margin: 4px 0;
+    text-shadow: 0 0 15px rgba(255,209,102,0.4);
+  }
+  .leaderboard { margin: 12px auto; max-width: 360px; text-align: left; }
+  .end-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-top: 10px;
+  }
+
+  /* A-YOU-V title styling */
+  .auv-title {
+    font-family: 'Courier New', monospace;
+    font-size: 4.2em;
+    color: #E10074;
+    text-shadow: 0 0 30px rgba(225,0,116,0.6), 0 0 60px rgba(225,0,116,0.3);
+    margin-bottom: 0;
+    letter-spacing: 4px;
+  }
+  .auv-title .you {
+    color: #00d4ff;
+    text-shadow: 0 0 30px rgba(0,212,255,0.7);
+    font-style: italic;
+    animation: youPulse 1.8s ease-in-out infinite;
+  }
+  @keyframes youPulse {
+    0%, 100% { transform: scale(1); text-shadow: 0 0 30px rgba(0,212,255,0.7); }
+    50% { transform: scale(1.12); text-shadow: 0 0 45px rgba(0,212,255,1), 0 0 80px rgba(0,212,255,0.5); }
+  }
+  .auv-def {
+    font-family: 'Courier New', monospace;
+    font-size: 0.95em;
+    color: #7ec8e3;
+    margin: 6px 0 12px;
+    letter-spacing: 1px;
+  }
+  .auv-def strong { color: #E10074; }
+  .auv-def em { color: #00d4ff; font-style: italic; }
+  .mascot-canvas {
+    display: block;
+    margin: 8px auto;
+    filter: drop-shadow(0 0 20px rgba(225,0,116,0.5));
+  }
+  .tagline {
+    color: #d0e8f5;
+    font-size: 1em;
+    margin: 10px 0 14px;
+    font-style: italic;
+  }
+
+  /* Typewriter cursor on actively-typing elements */
+  .typing-cursor::after {
+    content: '▊';
+    color: #ff66aa;
+    animation: cursorBlink 0.5s step-end infinite;
+    margin-left: 2px;
+  }
+  .typewrite { min-height: 1em; }
+  .action-btn { transition: opacity 0.3s; }
+
+  /* Command-line aesthetic on all intro pages */
+  #start-screen {
+    font-family: 'Courier New', monospace;
+    background: linear-gradient(135deg, rgba(10,10,20,0.92), rgba(20,5,25,0.92));
+    border: 2px solid rgba(225,0,116,0.5);
+    border-radius: 8px;
+    padding: 20px 22px;
+    box-shadow: 0 0 40px rgba(225,0,116,0.25), inset 0 0 60px rgba(225,0,116,0.04);
+    position: relative;
+  }
+  /* CRT scanlines overlay */
+  #start-screen::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent 0,
+      transparent 2px,
+      rgba(225,0,116,0.035) 2px,
+      rgba(225,0,116,0.035) 3px
+    );
+    pointer-events: none;
+    border-radius: 8px;
+  }
+  /* Terminal header bar */
+  #start-screen::after {
+    content: 'VICAR_TERMINAL v2.0  //  █';
+    position: absolute;
+    top: -2px; left: 10px; right: 10px;
+    color: #ff66aa;
+    font-size: 0.7em;
+    letter-spacing: 2px;
+    padding: 3px 10px;
+    background: #0a0a12;
+    border: 1px solid rgba(225,0,116,0.5);
+    border-radius: 4px;
+    transform: translateY(-50%);
+    text-shadow: 0 0 6px rgba(225,0,116,0.5);
+  }
+  #start-screen h1, #start-screen h2 {
+    font-family: 'Courier New', monospace;
+  }
+  #start-screen h2 {
+    color: #E10074;
+    text-shadow: 0 0 15px rgba(225,0,116,0.5);
+    font-size: 1.5em;
+    letter-spacing: 3px;
+  }
+  #start-screen h2::before { content: '> '; color: #ff66aa; }
+  #start-screen .subtitle, #start-screen .tagline {
+    font-family: 'Courier New', monospace;
+    color: #ff8fbc;
+  }
+  #start-screen .tagline::before { content: '// '; color: #ff66aa; }
+  #start-screen .info-box, #start-screen .ctrl-box, #start-screen .ai-box {
+    font-family: 'Courier New', monospace;
+    background: rgba(225,0,116,0.06);
+    border-color: rgba(225,0,116,0.4);
+    color: #ffd3e6;
+  }
+  #start-screen .info-box strong, #start-screen .ctrl-box strong, #start-screen .ai-box strong,
+  #start-screen .info-box em, #start-screen .ctrl-box em, #start-screen .ai-box em,
+  #start-screen .ck, #start-screen .mt, #start-screen .ct {
+    color: #ff66aa;
+    text-shadow: 0 0 6px rgba(225,0,116,0.4);
+  }
+  #start-screen .ai-box { border-color: rgba(225,0,116,0.3); color: #ffb3d4; }
+  #start-screen .btn {
+    font-family: 'Courier New', monospace;
+    border-radius: 4px;
+    background: #0a0a12;
+    color: #E10074;
+    border: 2px solid #E10074;
+    text-shadow: 0 0 8px rgba(225,0,116,0.6);
+    box-shadow: 0 0 15px rgba(225,0,116,0.3), inset 0 0 20px rgba(225,0,116,0.1);
+  }
+  #start-screen .btn:hover, #start-screen .btn:focus {
+    background: #E10074; color: #fff;
+    box-shadow: 0 0 30px rgba(225,0,116,0.8);
+  }
+  #start-screen .btn-outline {
+    font-family: 'Courier New', monospace;
+    border-radius: 4px;
+    color: #ff66aa;
+    border-color: rgba(225,0,116,0.4);
+  }
+  #start-screen .btn-outline:hover {
+    border-color: #E10074; color: #fff; background: rgba(225,0,116,0.15);
+  }
+  #start-screen .logo {
+    font-family: 'Courier New', monospace;
+    color: #996677;
+  }
+  #start-screen .logo span { color: #E10074; }
+  #start-screen .auv-def { color: #ff8fbc; }
+  #start-screen .auv-def strong { color: #E10074; }
+  #start-screen .auv-def em { color: #ff66aa; }
+  /* Blinking cursor on page 1 */
+  @keyframes cursorBlink { 0%, 50% { opacity: 1; } 50.01%, 100% { opacity: 0; } }
+  .auv-title::after {
+    content: '_';
+    animation: cursorBlink 0.9s step-end infinite;
+    color: #ff66aa;
+    margin-left: 6px;
+  }
+
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="variant-badge"></div>
+<div id="deploy-flash">DEPLOYING ROBOT...</div>
+
+<!-- Tutorial Controller Panel — fixed top-right, BLACK, always visible during tutorial -->
+<div id="controller-overlay">
+  <svg id="co-svg" viewBox="0 0 520 240" style="width:100%;height:auto;display:block;">
+    <rect id="co-lt" x="70" y="10" width="60" height="22" rx="6" fill="#2a3340" stroke="#666" stroke-width="2"/>
+    <text x="100" y="26" font-family="Courier" font-size="15" font-weight="bold" fill="#88ddff" text-anchor="middle">LT</text>
+    <rect id="co-rt" x="390" y="10" width="60" height="22" rx="6" fill="#2a3340" stroke="#666" stroke-width="2"/>
+    <text x="420" y="26" font-family="Courier" font-size="15" font-weight="bold" fill="#ff8fbc" text-anchor="middle">RT</text>
+    <path d="M90,70 Q90,40 180,45 L340,45 Q430,40 430,70 L430,170 Q430,222 340,217 L300,200 Q260,195 220,200 L180,217 Q90,222 90,170 Z"
+          fill="#1f2430" stroke="#E10074" stroke-width="2.5"/>
+    <g id="co-stick">
+      <circle cx="170" cy="100" r="30" fill="#0d1018" stroke="#888" stroke-width="2"/>
+      <circle cx="170" cy="100" r="20" fill="#2a3340"/>
+      <circle cx="170" cy="97" r="6" fill="#666"/>
+    </g>
+    <rect x="230" y="150" width="40" height="12" rx="2" fill="#2a3340"/>
+    <rect x="244" y="136" width="12" height="40" rx="2" fill="#2a3340"/>
+    <circle cx="320" cy="160" r="24" fill="#0d1018" stroke="#888" stroke-width="2"/>
+    <circle cx="320" cy="160" r="16" fill="#2a3340"/>
+    <g id="co-a">
+      <circle cx="365" cy="135" r="18" fill="#3bb94d" stroke="#1a1a1a" stroke-width="2"/>
+      <text x="365" y="142" font-family="Courier" font-size="20" font-weight="bold" fill="#fff" text-anchor="middle">A</text>
+    </g>
+    <g id="co-b">
+      <circle cx="395" cy="105" r="18" fill="#e74c3c" stroke="#1a1a1a" stroke-width="2"/>
+      <text x="395" y="112" font-family="Courier" font-size="20" font-weight="bold" fill="#fff" text-anchor="middle">B</text>
+    </g>
+    <g id="co-x">
+      <circle cx="335" cy="105" r="18" fill="#3498db" stroke="#1a1a1a" stroke-width="2"/>
+      <text x="335" y="112" font-family="Courier" font-size="20" font-weight="bold" fill="#fff" text-anchor="middle">X</text>
+    </g>
+    <g id="co-y">
+      <circle cx="365" cy="75" r="18" fill="#f1c40f" stroke="#1a1a1a" stroke-width="2"/>
+      <text x="365" y="82" font-family="Courier" font-size="20" font-weight="bold" fill="#1a1a1a" text-anchor="middle">Y</text>
+    </g>
+    <circle id="co-ring" class="co-ring" cx="170" cy="100" r="30" stroke="#ffd166" stroke-width="5" fill="none" style="display:none;"/>
+  </svg>
+  <div id="co-caption" class="co-caption">LEFT STICK</div>
+</div>
+
+<!-- Tutorial Dialog — single-sentence pink box that moves per step -->
+<div id="dialog-panel">
+  <div class="dp-body"><span id="dp-title" class="dp-headline">1/10</span><span id="dp-body">Push the left stick to move the AUV into the pink zone.</span></div>
+</div>
+<div id="ui-overlay">
+
+  <!-- INTRO TERMINAL — fixed-size, 3 quick pages -->
+  <div id="start-screen" class="screen active right-panel">
+    <!-- PAGE 1: Title / Identity -->
+    <div class="intro-page active" id="page1">
+      <div class="term-page" style="align-items:center;text-align:center;">
+        <h1 class="auv-title" style="margin:4px 0 0;font-size:3.2em;">A&ndash;<span class="you">YOU</span>&ndash;V</h1>
+        <div class="auv-def" style="margin:2px 0 4px;font-size:0.9em;">/ eɪ-juː-viː /</div>
+        <div style="font-size:0.95em;color:#ff8fbc;margin-bottom:14px;">
+          <strong style="color:#E10074;">A</strong>utonomous &middot;
+          <strong style="color:#E10074;">U</strong>nderwater &middot;
+          <strong style="color:#E10074;">V</strong>ehicle
+        </div>
+        <div class="t-line typewrite" style="width:100%;">&gt; SYSTEM........ONLINE</div>
+        <div class="t-line typewrite" style="width:100%;">&gt; UNIT..........RangerBot</div>
+        <div class="t-line typewrite" style="width:100%;">&gt; OPERATOR......YOU</div>
+        <div class="t-line typewrite" style="width:100%;">&gt; CAMPAIGN......2 SITES</div>
+        <div class="t-spacer"></div>
+        <div class="t-line highlight typewrite">You are the AUV.</div>
+        <div class="t-line typewrite" style="font-size:0.85em;color:#ffc8e0;">
+          Pilot a real VICAR robot to</div>
+        <div class="t-line typewrite" style="font-size:0.85em;color:#ffc8e0;">
+          photograph USVI coral reefs.</div>
+        <div class="t-prompt">[ PRESS 🅰️ A / SPACE ]</div>
+        <div style="color:#9db5ca;font-size:0.75em;margin-top:6px;opacity:0.8;">❎ Press <b style="color:#3498db;">X</b> to skip tutorial</div>
+      </div>
+      <div class="term-dots">
+        <div class="dot active" onclick="showPage(0)"></div>
+        <div class="dot" onclick="showPage(1)"></div>
+      </div>
+    </div>
+
+    <!-- PAGE 2: Controls (try them!) -->
+    <div class="intro-page" id="page2">
+      <div class="term-page" style="padding: 4px 0;">
+        <div class="t-head typewrite" style="margin-bottom: 6px;">&gt; CONTROLS.TRAIN</div>
+        <!-- Xbox controller diagram -->
+        <svg id="ctrl-diag" viewBox="0 0 500 260" style="width:100%;max-width:100%;margin:0 auto;display:block;" preserveAspectRatio="xMidYMid meet">
+          <!-- Trigger labels above controller -->
+          <text x="150" y="18" font-family="Courier" font-size="12" font-weight="bold" fill="#88ddff" text-anchor="middle">BRAKE</text>
+          <text x="350" y="18" font-family="Courier" font-size="12" font-weight="bold" fill="#ff8fbc" text-anchor="middle">BOOST</text>
+          <!-- Trigger shoulder bumpers -->
+          <rect x="130" y="26" width="40" height="14" rx="4" fill="#2a3340" stroke="#666"/>
+          <text x="150" y="37" font-family="Courier" font-size="11" font-weight="bold" fill="#88ddff" text-anchor="middle">LT</text>
+          <rect x="330" y="26" width="40" height="14" rx="4" fill="#2a3340" stroke="#666"/>
+          <text x="350" y="37" font-family="Courier" font-size="11" font-weight="bold" fill="#ff8fbc" text-anchor="middle">RT</text>
+          <!-- Controller body -->
+          <path d="M120,90 Q120,50 185,55 L315,55 Q380,50 380,90 L380,175 Q380,230 315,225 L280,210 Q250,205 220,210 L185,225 Q120,230 120,175 Z"
+                fill="#1f2430" stroke="#E10074" stroke-width="2"/>
+          <!-- Left stick -->
+          <circle cx="175" cy="110" r="20" fill="#0d1018" stroke="#666" stroke-width="1.5"/>
+          <circle cx="175" cy="110" r="13" fill="#2a3340"/>
+          <circle cx="175" cy="108" r="4" fill="#555"/>
+          <!-- D-pad -->
+          <rect x="215" y="155" width="28" height="9" rx="2" fill="#2a3340"/>
+          <rect x="224" y="146" width="9" height="27" rx="2" fill="#2a3340"/>
+          <!-- Right stick -->
+          <circle cx="285" cy="160" r="18" fill="#0d1018" stroke="#666" stroke-width="1.5"/>
+          <circle cx="285" cy="160" r="12" fill="#2a3340"/>
+          <!-- A/B/X/Y buttons -->
+          <circle cx="325" cy="135" r="11" fill="#3bb94d"/>
+          <text x="325" y="139" font-family="Courier" font-size="12" font-weight="bold" fill="#fff" text-anchor="middle">A</text>
+          <circle cx="345" cy="115" r="11" fill="#e74c3c"/>
+          <text x="345" y="119" font-family="Courier" font-size="12" font-weight="bold" fill="#fff" text-anchor="middle">B</text>
+          <circle cx="305" cy="115" r="11" fill="#3498db"/>
+          <text x="305" y="119" font-family="Courier" font-size="12" font-weight="bold" fill="#fff" text-anchor="middle">X</text>
+          <circle cx="325" cy="95" r="11" fill="#f1c40f"/>
+          <text x="325" y="99" font-family="Courier" font-size="12" font-weight="bold" fill="#1a1a1a" text-anchor="middle">Y</text>
+          <!-- Label callouts -->
+          <!-- L-stick: STEER (left side) -->
+          <line x1="155" y1="110" x2="95" y2="110" stroke="#ff66aa" stroke-width="1.5" stroke-dasharray="4,3"/>
+          <text x="90" y="114" font-family="Courier" font-size="12" font-weight="bold" fill="#ff66aa" text-anchor="end">STEER</text>
+          <!-- Y: ASCEND (top right) -->
+          <line x1="336" y1="95" x2="420" y2="70" stroke="#f1c40f" stroke-width="1.5" stroke-dasharray="4,3"/>
+          <text x="425" y="74" font-family="Courier" font-size="12" font-weight="bold" fill="#f1c40f">Y = ASCEND</text>
+          <!-- B: DIVE (right) -->
+          <line x1="356" y1="115" x2="420" y2="115" stroke="#e74c3c" stroke-width="1.5" stroke-dasharray="4,3"/>
+          <text x="425" y="119" font-family="Courier" font-size="12" font-weight="bold" fill="#e74c3c">B = DIVE!</text>
+          <!-- A: SELECT / NEXT (bottom right) -->
+          <line x1="336" y1="135" x2="420" y2="160" stroke="#3bb94d" stroke-width="1.5" stroke-dasharray="4,3"/>
+          <text x="425" y="164" font-family="Courier" font-size="12" font-weight="bold" fill="#3bb94d">A = SELECT</text>
+        </svg>
+        <div class="t-line highlight typewrite" style="text-align:center;margin-top:4px;">TRY IT! (robot →)</div>
+        <div class="t-prompt">[ PRESS 🅰️ A / SPACE ]</div>
+      </div>
+      <div class="term-dots">
+        <div class="dot" onclick="showPage(0)"></div>
+        <div class="dot active" onclick="showPage(1)"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- SUCCESS -->
+  <div id="success-screen" class="screen end-panel">
+    <div class="celeb-title" id="celeb-title">MISSION COMPLETE!</div>
+    <div class="celeb-sub" id="celeb-sub">RangerBot safely recovered!</div>
+    <div id="s-highscore-msg" class="highscore-msg">NEW HIGH SCORE!</div>
+    <div id="initials-entry" class="initials-entry">
+      <div style="color:#ffd166;margin-bottom:6px;font-size:0.9em;letter-spacing:2px;">🏆 ENTER YOUR INITIALS 🏆</div>
+      <input id="initials-input" type="text" maxlength="3" autocomplete="off" spellcheck="false"
+             onkeydown="if(event.key==='Enter'){event.preventDefault();saveInitials();}"/>
+      <button class="btn" onclick="saveInitials()" style="padding:8px 20px;font-size:1em;">SAVE</button>
+      <div style="color:#7ec8e3;font-size:0.75em;margin-top:6px;">Type 3 letters, press ENTER</div>
+    </div>
+    <div class="end-grid">
+      <div class="end-stat"><div class="es-label">IMAGES</div><div class="es-value" id="s-images">0</div></div>
+      <div class="end-stat"><div class="es-label">COVERAGE</div><div class="es-value" id="s-coverage">0%</div></div>
+      <div class="end-stat"><div class="es-label">BATTERY</div><div class="es-value" id="s-lives">3/3</div></div>
+      <div class="end-stat"><div class="es-label">TIME</div><div class="es-value" id="s-time">0s</div></div>
+    </div>
+    <div class="score-block">
+      <div class="es-label">SCORE BREAKDOWN</div>
+      <div class="breakdown" id="s-breakdown"></div>
+      <div class="total-score" id="s-total">0</div>
+      <div class="es-label">TOTAL SCORE</div>
+    </div>
+    <div class="fact-box" id="s-fact"></div>
+    <div id="s-leaderboard" class="leaderboard"></div>
+    <div class="end-actions">
+      <button class="btn" onclick="redeployMission()">🅰️ REDEPLOY</button>
+      <button class="btn-outline" onclick="startGame()">☰ MAIN MENU</button>
+    </div>
+  </div>
+
+  <!-- CONTINUE PROMPT (Mission 1 failure → still get Mission 2) -->
+  <div id="continue-screen" class="screen end-panel">
+    <div class="celeb-title" style="color:#ffd166;">MISTAKES HAPPEN!</div>
+    <div class="celeb-sub" style="color:#7ec8e3;">But the work must go on 🛠️</div>
+    <div style="padding: 14px 20px; margin: 12px 0; color:#d0e8f5; line-height: 1.6;">
+      The team has hoisted <strong style="color:#E10074;">RangerBot</strong> back onto the boat.<br>
+      New batteries are installed. You're ready for <strong style="color:#00d4ff;">Mission 2</strong>.<br><br>
+      <span style="color:#ffd166;">⚠️ This one counts for the high score!</span>
+    </div>
+    <div class="end-actions">
+      <button class="btn" onclick="continueToMission2()">🅰️ A · SWAP &amp; CONTINUE</button>
+      <button class="btn-outline" onclick="startGame()">☰ MAIN MENU</button>
+    </div>
+  </div>
+
+  <!-- FAIL -->
+  <div id="fail-screen" class="screen end-panel">
+    <div class="celeb-title">MISSION ABORTED</div>
+    <div class="subtitle">Battery depleted! RangerBot lost power.</div>
+    <div class="end-grid">
+      <div class="end-stat"><div class="es-label">IMAGES</div><div class="es-value" id="f-images">0</div></div>
+      <div class="end-stat"><div class="es-label">SCORE</div><div class="es-value" id="f-score">0</div></div>
+    </div>
+    <div class="fact-box">
+      <strong>Don't worry!</strong> Real AUVs have safety systems — if battery gets low, they surface automatically. The team would recover you and try again tomorrow!
+    </div>
+    <div id="f-leaderboard" class="leaderboard"></div>
+    <div class="end-actions">
+      <button class="btn" onclick="redeployMission()">🅰️ REDEPLOY</button>
+      <button class="btn-outline" onclick="startGame()">☰ MAIN MENU</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ============================================================
+// INTRO PAGE NAVIGATION
+// ============================================================
+let currentPage = 0;
+let typingActive = false;
+let typingTimers = [];
+
+function showPage(idx) {
+  if (idx === currentPage) return;
+  // Clear any in-flight typing
+  typingTimers.forEach(id => clearTimeout(id));
+  typingTimers = [];
+  currentPage = idx;
+  document.querySelectorAll('.intro-page').forEach((p, i) => p.classList.toggle('active', i === idx));
+  document.querySelectorAll('.page-dots').forEach(row => {
+    row.querySelectorAll('.dot').forEach((d, i) => d.classList.toggle('active', i === idx));
+  });
+  typePage(document.querySelectorAll('.intro-page')[idx]);
+  // Reset the page-2 demo sequence whenever we land on or leave it
+  if (game) {
+    game.demoTime = 0;
+    game.demoStep = 0;
+    game.demoHoldTime = 0;
+    game._demoCrashed = false;
+  }
+  updateTutorialChrome();
+}
+
+// Toggles the tutorial UI (slide terminal off-screen, show controller + dialog) when on page 2
+function updateTutorialChrome() {
+  const ss = document.getElementById('start-screen');
+  const coOverlay = document.getElementById('controller-overlay');
+  const dp = document.getElementById('dialog-panel');
+  const onDemo = isDemoPageActive();
+  if (onDemo) {
+    ss.classList.add('demo-minimized');
+    coOverlay.classList.add('active');
+    if (dp) dp.classList.add('active');
+    updateControllerHighlight(0);
+  } else {
+    ss.classList.remove('demo-minimized');
+    coOverlay.classList.remove('active');
+    if (dp) dp.classList.remove('active');
+  }
+}
+
+// Position of each button in the SVG (for the highlight ring)
+const CO_POSITIONS = {
+  'co-stick': { cx: 170, cy: 100, r: 36, color: '#ffd166' },
+  'co-a':     { cx: 365, cy: 135, r: 26, color: '#3bb94d' },
+  'co-b':     { cx: 395, cy: 105, r: 26, color: '#e74c3c' },
+  'co-x':     { cx: 335, cy: 105, r: 26, color: '#3498db' },
+  'co-y':     { cx: 365, cy: 75,  r: 26, color: '#f1c40f' },
+  'co-rt':    { cx: 420, cy: 21,  r: 40, color: '#ff8fbc' },
+  'co-lt':    { cx: 100, cy: 21,  r: 40, color: '#88ddff' },
+};
+
+function updateControllerHighlight(stepIdx) {
+  const ids = Object.keys(CO_POSITIONS);
+  ids.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('co-highlight');
+  });
+  const step = DEMO_STEPS[stepIdx];
+  const ring = document.getElementById('co-ring');
+  if (step && step.highlight && step.highlight.length) {
+    step.highlight.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('co-highlight');
+    });
+    const firstId = step.highlight[0];
+    const pos = CO_POSITIONS[firstId];
+    if (ring && pos) {
+      ring.setAttribute('cx', pos.cx);
+      ring.setAttribute('cy', pos.cy);
+      ring.setAttribute('r', pos.r);
+      ring.setAttribute('stroke', pos.color);
+      ring.style.display = 'block';
+    }
+  } else if (ring) {
+    ring.style.display = 'none';
+  }
+  const cap = document.getElementById('co-caption');
+  if (cap && step) cap.textContent = (step.caption || '').toUpperCase();
+
+  // Separate DIALOG panel — text + position
+  const dp = document.getElementById('dialog-panel');
+  const dpTitle = document.getElementById('dp-title');
+  const dpBody = document.getElementById('dp-body');
+  const dpDots = document.getElementById('dp-dots');
+  if (step) {
+    if (dpTitle) dpTitle.textContent = (step.title || '');
+    if (dpBody) dpBody.textContent = step.body || '';
+    if (dpDots) {
+      let html = '';
+      for (let i = 0; i < DEMO_STEPS.length; i++) {
+        let cls = 'dp-dot';
+        if (i < stepIdx) cls += ' done';
+        else if (i === stepIdx) cls += ' current';
+        html += `<div class="${cls}"></div>`;
+      }
+      dpDots.innerHTML = html;
+    }
+    // Position preset
+    if (dp) {
+      const preset = step.pos || 'controller';
+      dp.classList.remove('dp-pos-controller','dp-pos-battery','dp-pos-speedometer','dp-pos-timer','dp-pos-score','dp-pos-center');
+      dp.classList.add('dp-pos-' + preset);
+    }
+  }
+}
+
+function isDemoPageActive() {
+  const p2 = document.getElementById('page2');
+  const ss = document.getElementById('start-screen');
+  return !!(p2 && p2.classList.contains('active') && ss && ss.classList.contains('active'));
+}
+
+// Typewriter effect: all lines in a page type IN PARALLEL (fast feel)
+function typePage(page) {
+  if (!page) return;
+  const targets = page.querySelectorAll('.typewrite');
+  if (targets.length === 0) return;
+  typingActive = true;
+
+  const perChar = 16; // ms per character
+  let maxDuration = 0;
+
+  targets.forEach(el => {
+    const original = el.getAttribute('data-text') || el.textContent;
+    el.setAttribute('data-text', original);
+    el.textContent = '';
+    for (let i = 0; i <= original.length; i++) {
+      const t = setTimeout(() => {
+        el.textContent = original.slice(0, i);
+      }, i * perChar);
+      typingTimers.push(t);
+    }
+    if (original.length * perChar > maxDuration) maxDuration = original.length * perChar;
+  });
+
+  const endT = setTimeout(() => { typingActive = false; }, maxDuration + 50);
+  typingTimers.push(endT);
+}
+
+// Skip typewriter (instantly reveal everything) on button press
+function skipTyping() {
+  if (!typingActive) return false;
+  typingTimers.forEach(id => clearTimeout(id));
+  typingTimers = [];
+  const page = document.querySelectorAll('.intro-page')[currentPage];
+  if (!page) return false;
+  page.querySelectorAll('.typewrite').forEach(el => {
+    const original = el.getAttribute('data-text') || el.textContent;
+    el.textContent = original;
+    el.classList.remove('typing-cursor');
+  });
+  const actionBtn = page.querySelector('.action-btn');
+  if (actionBtn) { actionBtn.style.opacity = '1'; actionBtn.style.pointerEvents = 'auto'; }
+  typingActive = false;
+  return true;
+}
+
+// Start in intro scene on load
+window.addEventListener('load', () => {
+  initIntroScene();
+  typePage(document.getElementById('page1'));
+  updateTutorialChrome();
+});
+
+// Draw the cute AUV mascot on the title page (legacy — mascot canvas removed; no-op if missing)
+function drawMascot() {
+  const mc = document.getElementById('mascot');
+  if (!mc) return;
+  const mctx = mc.getContext('2d');
+  const W = mc.width, H = mc.height;
+  const t = Date.now() * 0.002;
+  mctx.clearRect(0, 0, W, H);
+
+  mctx.save();
+  mctx.translate(W/2, H/2 + Math.sin(t) * 4); // gentle bob
+
+  // Bubble trail on sides
+  mctx.fillStyle = 'rgba(200,240,255,0.25)';
+  for (let i = 0; i < 4; i++) {
+    const by = 30 + i * 12 + Math.sin(t*2 + i) * 3;
+    const bx = -70 - i * 3;
+    mctx.beginPath(); mctx.arc(bx, by, 3 + Math.sin(t+i), 0, Math.PI*2); mctx.fill();
+    mctx.beginPath(); mctx.arc(70 + i * 3, by, 3 + Math.cos(t+i), 0, Math.PI*2); mctx.fill();
+  }
+
+  // Glow halo
+  mctx.shadowColor = '#E10074';
+  mctx.shadowBlur = 30;
+
+  // Rear taper (pill-shape ROV body)
+  mctx.fillStyle = '#c2005e';
+  mctx.beginPath();
+  mctx.moveTo(-52,-8); mctx.lineTo(-62,-12); mctx.lineTo(-62,12); mctx.lineTo(-52,8);
+  mctx.closePath(); mctx.fill();
+
+  // Main body (big, rounded, Wall-E-esque squished capsule)
+  mctx.fillStyle = '#E10074';
+  mctx.beginPath();
+  mctx.roundRect(-52, -32, 100, 60, 24);
+  mctx.fill();
+
+  mctx.shadowBlur = 0;
+
+  // Body shine gradient
+  const sg = mctx.createLinearGradient(0, -32, 0, 28);
+  sg.addColorStop(0, 'rgba(255,255,255,0.35)');
+  sg.addColorStop(0.35, 'rgba(255,255,255,0.08)');
+  sg.addColorStop(1, 'rgba(0,0,0,0.2)');
+  mctx.fillStyle = sg;
+  mctx.beginPath(); mctx.roundRect(-52, -32, 100, 60, 24); mctx.fill();
+
+  // Nose cone
+  mctx.fillStyle = '#ff1a8c';
+  mctx.beginPath();
+  mctx.moveTo(48, -26);
+  mctx.quadraticCurveTo(72, -12, 76, 0);
+  mctx.quadraticCurveTo(72, 12, 48, 26);
+  mctx.lineTo(48, -26);
+  mctx.closePath();
+  mctx.fill();
+
+  // Giant Wall-E style "binocular eyes" (the cameras, cute-ified)
+  // Left eye
+  mctx.fillStyle = '#1a1a2e';
+  mctx.beginPath(); mctx.arc(-10, -4, 16, 0, Math.PI*2); mctx.fill();
+  mctx.fillStyle = '#2a2a4e';
+  mctx.beginPath(); mctx.arc(-10, -4, 14, 0, Math.PI*2); mctx.fill();
+  // Pupil/lens follows mouse gently
+  const lookX = Math.sin(t * 0.7) * 3;
+  const lookY = Math.cos(t * 0.9) * 2;
+  mctx.fillStyle = '#00d4ff';
+  mctx.beginPath(); mctx.arc(-10 + lookX, -4 + lookY, 8, 0, Math.PI*2); mctx.fill();
+  // Highlight
+  mctx.fillStyle = 'rgba(255,255,255,0.85)';
+  mctx.beginPath(); mctx.arc(-12 + lookX, -7 + lookY, 3, 0, Math.PI*2); mctx.fill();
+  mctx.fillStyle = 'rgba(255,255,255,0.5)';
+  mctx.beginPath(); mctx.arc(-7 + lookX, -1 + lookY, 1.5, 0, Math.PI*2); mctx.fill();
+
+  // Right eye
+  mctx.fillStyle = '#1a1a2e';
+  mctx.beginPath(); mctx.arc(22, -4, 16, 0, Math.PI*2); mctx.fill();
+  mctx.fillStyle = '#2a2a4e';
+  mctx.beginPath(); mctx.arc(22, -4, 14, 0, Math.PI*2); mctx.fill();
+  mctx.fillStyle = '#00d4ff';
+  mctx.beginPath(); mctx.arc(22 + lookX, -4 + lookY, 8, 0, Math.PI*2); mctx.fill();
+  mctx.fillStyle = 'rgba(255,255,255,0.85)';
+  mctx.beginPath(); mctx.arc(20 + lookX, -7 + lookY, 3, 0, Math.PI*2); mctx.fill();
+  mctx.fillStyle = 'rgba(255,255,255,0.5)';
+  mctx.beginPath(); mctx.arc(25 + lookX, -1 + lookY, 1.5, 0, Math.PI*2); mctx.fill();
+
+  // Little smile (below eyes on the body)
+  mctx.strokeStyle = 'rgba(255,255,255,0.6)';
+  mctx.lineWidth = 2;
+  mctx.lineCap = 'round';
+  mctx.beginPath();
+  mctx.arc(6, 14, 6, 0.15, Math.PI - 0.15);
+  mctx.stroke();
+
+  // Little rosy cheek blushes
+  mctx.fillStyle = 'rgba(255, 100, 150, 0.35)';
+  mctx.beginPath(); mctx.ellipse(-25, 14, 5, 3, 0, 0, Math.PI*2); mctx.fill();
+  mctx.beginPath(); mctx.ellipse(38, 14, 5, 3, 0, 0, Math.PI*2); mctx.fill();
+
+  // Top thrusters
+  const pa = t * 4;
+  mctx.fillStyle = '#aa0060';
+  mctx.save(); mctx.translate(-30, -32);
+  mctx.fillRect(-8, -10, 16, 10);
+  mctx.fillStyle = '#880050';
+  mctx.save(); mctx.translate(0, -5); mctx.rotate(pa); mctx.fillRect(-10, -1.5, 20, 3); mctx.restore();
+  mctx.restore();
+  mctx.fillStyle = '#aa0060';
+  mctx.save(); mctx.translate(30, -32);
+  mctx.fillRect(-8, -10, 16, 10);
+  mctx.fillStyle = '#880050';
+  mctx.save(); mctx.translate(0, -5); mctx.rotate(-pa); mctx.fillRect(-10, -1.5, 20, 3); mctx.restore();
+  mctx.restore();
+
+  // Antenna
+  mctx.fillStyle = '#cc0066';
+  mctx.fillRect(-3, -40, 6, 8);
+  mctx.fillStyle = '#00ff88';
+  mctx.shadowColor = '#00ff88'; mctx.shadowBlur = 10;
+  mctx.beginPath(); mctx.arc(0, -42, 3.5, 0, Math.PI*2); mctx.fill();
+  mctx.shadowBlur = 0;
+
+  // VICAR label on belly
+  mctx.fillStyle = 'rgba(255,255,255,0.9)';
+  mctx.font = 'bold 10px sans-serif';
+  mctx.textAlign = 'center';
+  mctx.fillText('VICAR', 6, 26);
+
+  mctx.restore();
+}
+
+// Animate the mascot when it's visible
+setInterval(() => {
+  if (document.getElementById('page1').classList.contains('active')) {
+    drawMascot();
+  }
+}, 50);
+// Draw once on load
+window.addEventListener('load', drawMascot);
+
+// ============================================================
+// CANVAS & GLOBALS
+// ============================================================
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+function resizeCanvas() {
+  const maxW = Math.min(window.innerWidth - 40, 1200);
+  const maxH = Math.min(window.innerHeight - 40, 700);
+  const aspect = 16 / 9;
+  if (maxW / maxH > aspect) { canvas.height = maxH; canvas.width = maxH * aspect; }
+  else { canvas.width = maxW; canvas.height = maxW / aspect; }
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+const PINK = '#E10074';
+
+// ============================================================
+// PHYSICS TEST VARIANTS — select with ?v=a|b|c|d  (default: b)
+// ============================================================
+const PHYSICS_VARIANTS = {
+  a: { // SNAPPY — arcade feel, aggressive & kid-friendly
+    label: 'A: SNAPPY',
+    color: '#ff4488',
+    thrust: 650, damping: 0.86, maxVelY: 370, sink: 30,
+    stickTilt: 1.35, velTiltDivisor: 400, velTiltMax: 0.55, maxTilt: 1.55,
+    accelLerp: 7, decelLerp: 3.0, brakeRate: 12,
+    boostBoost: 1.0,
+  },
+  b: { // BALANCED — current tuning
+    label: 'B: BALANCED',
+    color: '#E10074',
+    thrust: 520, damping: 0.89, maxVelY: 305, sink: 30,
+    stickTilt: 1.12, velTiltDivisor: 465, velTiltMax: 0.45, maxTilt: 1.35,
+    accelLerp: 6, decelLerp: 2.5, brakeRate: 10,
+    boostBoost: 1.0,
+  },
+  c: { // WEIGHTY — realistic underwater vehicle with water resistance
+    label: 'C: WEIGHTY',
+    color: '#00a0d4',
+    thrust: 380, damping: 0.93, maxVelY: 240, sink: 20,
+    stickTilt: 0.75, velTiltDivisor: 600, velTiltMax: 0.35, maxTilt: 0.95,
+    accelLerp: 4.5, decelLerp: 1.8, brakeRate: 7,
+    boostBoost: 1.0,
+  },
+  d: { // FLOATY — heavy momentum, lots of drift (tuned kid-friendly, but can hit max speed)
+    label: 'D: FLOATY',
+    color: '#88ddff',
+    thrust: 400, damping: 0.95, maxVelY: 295, sink: 25,
+    stickTilt: 0.72, velTiltDivisor: 650, velTiltMax: 0.38, maxTilt: 0.95,
+    accelLerp: 5.0, decelLerp: 1.4, brakeRate: 7,
+    boostBoost: 1.0,
+  },
+};
+const _variantKey = (new URLSearchParams(location.search).get('v') || 'd').toLowerCase();
+const PHY = PHYSICS_VARIANTS[_variantKey] || PHYSICS_VARIANTS.d;
+// Variant badge hidden — development diagnostic only
+document.addEventListener('DOMContentLoaded', () => {
+  const b = document.getElementById('variant-badge');
+  if (b) b.style.display = 'none';
+});
+
+// ============================================================
+// FACTS — shown regularly throughout all phases
+// ============================================================
+const FACTS = [
+  "VICAR uses underwater robots and AI to create 3D maps of coral reefs around the US Virgin Islands!",
+  "The RangerBot weighs only 15 kg — about the size of a briefcase — and one person can deploy it!",
+  "Coral reefs support 25% of all marine species but cover less than 1% of the ocean floor!",
+  "RangerBot uses downward-facing stereo cameras and a forward camera — just like you right now!",
+  "VICAR scientists combine underwater robotics, 3D imaging, and AI to monitor coral health.",
+  "The US Virgin Islands are home to over 40 species of reef-building coral!",
+  "In real life, RangerBot navigates autonomously using computer vision — no joystick needed!",
+  "Water temperature rises of just 1-2 degrees F can cause coral bleaching, turning reefs white.",
+  "AUVs must maintain steady altitude so their cameras stay in focus — exactly what you're doing!",
+  "AI can learn to identify coral species from robot photos — but humans have to train the AI first!",
+  "Healthy coral reefs protect coastlines from waves and storms — they're nature's sea walls!",
+  "Derelict fish traps — called ghost traps — are a real hazard for AUVs and marine life on reefs.",
+  "RangerBot can survey a reef for up to 2 hours on a single battery charge!",
+  "The forward camera on RangerBot helps it avoid obstacles — just like you dodging those traps!",
+  "VICAR researchers also use ocean gliders — long-range autonomous robots that explore the open sea!",
+  "Coral polyps are tiny animals — a single coral head is actually a colony of thousands of them!",
+  "The USVI sits on the edge of the Puerto Rico Trench — the deepest point in the Atlantic Ocean!",
+  "AUVs like RangerBot process data onboard using AI — they make decisions without talking to the surface!",
+  "Reef-building corals need sunlight — that's why they only grow in shallow, clear water!",
+  "VICAR is funded by the National Science Foundation to advance marine research and STEM education!",
+];
+
+// ============================================================
+// INPUT
+// ============================================================
+let game = null;
+let inputState = {
+  up: false, down: false,
+  verticalAxis: 0,     // analog -1..1 from stick Y (negative = up/rise)
+  faster: false, slower: false,
+  speedAxis: 0,        // analog -1..1 from sticks (positive = forward)
+  boost: 0,            // 0..1 from RT (or shift)
+  brake: 0,            // 0..1 from LT (or ctrl)
+  dive: false,         // A button hold — slam dive
+  ascend: false,       // Y button hold — celebratory ascent
+};
+let gamepadIndex = null;
+let gpStartPrev = false;
+let gpAPrev = false;   // A button edge detection (menu advance / restart only)
+let gpBPrev = false;   // B button edge detection (dive)
+let gpXPrev = false;   // X button edge detection (photo)
+let gpYPrev = false;   // Y button edge detection (ascend)
+
+document.addEventListener('keydown', e => {
+  // If the initials input is focused, let it handle keys normally (don't steal as game controls)
+  if (document.activeElement && document.activeElement.id === 'initials-input') return;
+  if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') inputState.up = true;
+  if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') inputState.down = true;
+  if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') inputState.faster = true;
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') inputState.slower = true;
+  if (e.key === 'Shift') inputState.boost = 1;
+  if (e.key === 'Control') inputState.brake = 1;
+  // X key skips tutorial when on demo / main menu
+  if ((e.key === 'x' || e.key === 'X') && !e.repeat) {
+    const menuActive = document.getElementById('start-screen').classList.contains('active');
+    if (menuActive) skipDemoToMission();
+  }
+  if (e.key === ' ' || e.key === 'Enter') {
+    if (document.getElementById('start-screen').classList.contains('active')) {
+      const onDemoPage = isDemoPageActive();
+      const demoDone = game && game.demoStep === DEMO_STEPS.length - 1;
+      if (onDemoPage && !demoDone) return; // demo still running — ignore advance
+      if (skipTyping()) return;
+      if (currentPage < 2) showPage(currentPage + 1);
+      else deployRobot();
+    } else if (document.getElementById('continue-screen').classList.contains('active')) {
+      continueToMission2();
+    } else if (game && (game.phase === 'success' || game.phase === 'fail')) {
+      startGame();
+    }
+  }
+});
+document.addEventListener('keyup', e => {
+  if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') inputState.up = false;
+  if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') inputState.down = false;
+  if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') inputState.faster = false;
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') inputState.slower = false;
+  if (e.key === 'Shift') inputState.boost = 0;
+  if (e.key === 'Control') inputState.brake = 0;
+});
+
+window.addEventListener('gamepadconnected', e => { gamepadIndex = e.gamepad.index; });
+window.addEventListener('gamepaddisconnected', () => { gamepadIndex = null; });
+
+// Clear directional input when the tab loses focus — otherwise keyup never
+// fires for a key held during alt-tab and inputState gets stuck (AUV pinned up).
+window.addEventListener('blur', () => {
+  inputState.up = false;
+  inputState.down = false;
+  inputState.faster = false;
+  inputState.slower = false;
+  inputState.boost = 0;
+  inputState.brake = 0;
+  inputState.verticalAxis = 0;
+  inputState.dive = false;
+  inputState.ascend = false;
+});
+
+// Haptics — buzz the controller. Safe no-op if unsupported.
+function rumble(ms, strong, weak) {
+  if (gamepadIndex === null) return;
+  const gp = navigator.getGamepads()[gamepadIndex];
+  if (!gp) return;
+  const act = gp.vibrationActuator;
+  if (!act || !act.playEffect) return;
+  try {
+    act.playEffect('dual-rumble', {
+      startDelay: 0, duration: ms,
+      strongMagnitude: Math.max(0, Math.min(1, strong)),
+      weakMagnitude: Math.max(0, Math.min(1, weak)),
+    });
+  } catch (e) { /* ignore */ }
+}
+
+// Swoosh: short light buzz that feels like water moving past you
+function swooshRumble() { rumble(180, 0.1, 0.55); }
+
+// Crinkly firework haptic — random short pops over ~2 seconds
+let crinkleActive = false;
+function crinkleRumble(totalMs = 2200) {
+  crinkleActive = true;
+  const end = Date.now() + totalMs;
+  const fire = () => {
+    if (Date.now() > end) { crinkleActive = false; return; }
+    const s = 0.15 + Math.random() * 0.55;
+    const w = 0.3 + Math.random() * 0.55;
+    rumble(40 + Math.random() * 70, s, w);
+    setTimeout(fire, 60 + Math.random() * 160);
+  };
+  fire();
+}
+
+function pollGamepad() {
+  // Reset transient flags each frame
+  inputState.dive = false;
+  inputState.ascend = false;
+
+  // Fallback: `gamepadconnected` doesn't fire in some browsers when a controller
+  // was plugged in before page load. Scan every frame until one shows up.
+  if (gamepadIndex === null) {
+    const pads = navigator.getGamepads();
+    for (let i = 0; i < pads.length; i++) {
+      if (pads[i]) { gamepadIndex = i; break; }
+    }
+  }
+
+  if (gamepadIndex === null) return;
+  const gp = navigator.getGamepads()[gamepadIndex];
+  if (!gp) return;
+  const dz = 0.28; // LARGE deadzone — kill stick bias that phantom-steers the AUV
+
+  // Raw stick values
+  const leftY = gp.axes[1] || 0;
+  const leftX = gp.axes[0] || 0;
+  const rightY = gp.axes[3] || 0;
+
+  // Linear deadzone scaling — natural 1:1 response from stick
+  const scale = v => {
+    const s = Math.sign(v), a = Math.abs(v);
+    if (a < dz) return 0;
+    return s * (a - dz) / (1 - dz); // linear outside deadzone
+  };
+
+  // Altitude: analog stick Y (negative = up)
+  inputState.verticalAxis = scale(leftY);
+  inputState.up = leftY < -dz;    // kept for legacy checks
+  inputState.down = leftY > dz;
+  // D-pad full deflection
+  if (gp.buttons[12] && gp.buttons[12].pressed) { inputState.up = true; inputState.verticalAxis = -1; }
+  if (gp.buttons[13] && gp.buttons[13].pressed) { inputState.down = true; inputState.verticalAxis = 1; }
+
+  // Speed is NOT controlled by the joystick — only by triggers + keyboard.
+  // Stick Y handles altitude; stick X is intentionally unused.
+  inputState.speedAxis = 0;
+
+  // Boost (RT) / Brake (LT) — analog
+  inputState.boost = gp.buttons[7] ? gp.buttons[7].value : 0;
+  inputState.brake = gp.buttons[6] ? gp.buttons[6].value : 0;
+
+  const menuActive = document.getElementById('start-screen').classList.contains('active');
+  const inGameplay = game && !menuActive &&
+    (game.phase === 'descend' || game.phase === 'survey' || game.phase === 'ascend');
+  // Allow dive/ascend test during intro preview so kids can practice
+  const inPreviewOrGame = inGameplay || (game && game.phase === 'intro');
+
+  // A button — SELECT (menu advance / redeploy / continue-to-mission-2)
+  // Disabled on the demo page (page 2) UNTIL the player reaches the final step,
+  // so accidental presses don't skip kids past the tutorial.
+  const aPressed = gp.buttons[0] && gp.buttons[0].pressed;
+  if (aPressed && !gpAPrev) {
+    if (menuActive) {
+      const onDemoPage = isDemoPageActive();
+      const demoDone = game && game.demoStep === DEMO_STEPS.length - 1;
+      if (onDemoPage && !demoDone) {
+        // Blocked — ignore A during the tutorial
+      } else if (!skipTyping()) {
+        if (currentPage < 1) showPage(currentPage + 1);
+        else deployRobot();
+      }
+    } else if (document.getElementById('continue-screen').classList.contains('active')) {
+      continueToMission2();
+    } else if (game && (game.phase === 'success' || game.phase === 'fail')) {
+      redeployMission();
+    }
+  }
+  gpAPrev = aPressed;
+  gpStartPrev = aPressed;
+
+  // B button — slam DIVE (hold) in gameplay / preview
+  const bPressed = gp.buttons[1] && gp.buttons[1].pressed;
+  if (bPressed && !gpBPrev && inPreviewOrGame) swooshRumble();
+  if (inPreviewOrGame && bPressed) inputState.dive = true;
+  gpBPrev = bPressed;
+
+  // Y button — celebratory ASCEND (hold) in gameplay / preview
+  const yPressed = gp.buttons[3] && gp.buttons[3].pressed;
+  if (yPressed && !gpYPrev && inPreviewOrGame) swooshRumble();
+  if (inPreviewOrGame && yPressed) inputState.ascend = true;
+  gpYPrev = yPressed;
+
+  // X button (edge-triggered) — skip demo when on main menu / demo page
+  const xPressed = gp.buttons[2] && gp.buttons[2].pressed;
+  if (xPressed && !gpXPrev && menuActive) {
+    skipDemoToMission();
+  }
+  gpXPrev = xPressed;
+}
+
+// ============================================================
+// TERRAIN & GENERATION (same as before, kept compact)
+// ============================================================
+
+function generateTerrain(totalWidth) {
+  const pts = [], segs = Math.ceil(totalWidth / 4);
+  for (let i = 0; i <= segs; i++) {
+    let y = 0.72 + Math.sin(i*0.015)*0.07 + Math.sin(i*0.04+1.3)*0.04 + Math.sin(i*0.1+2.7)*0.025 + Math.sin(i*0.006)*0.08;
+    pts.push(Math.max(0.55, Math.min(0.88, y)));
+  }
+  return pts;
+}
+
+function generateDecoCorals(terrain, H) {
+  const c = [];
+  for (let i = 40; i < terrain.length * 4; i += 45 + Math.floor(Math.random()*30)) {
+    const ti = Math.floor(i/4); if (ti >= terrain.length) break;
+    const types = ['brain','small_branch','small_fan','tube','anemone'];
+    c.push({ x: i, y: terrain[ti]*H, type: types[Math.floor(Math.random()*types.length)], size: 8+Math.random()*14, color: rCC() });
+  }
+  return c;
+}
+
+function generateHazards(terrain, H, sX, eX) {
+  const h = []; let last = sX + 250;
+  const surveyLen = eX - sX;
+  while (last < eX - 100) {
+    last += 140 + Math.random() * 190;
+    if (last >= eX - 100) break;
+    const ti = Math.floor(last/4); if (ti >= terrain.length) break;
+    const baseY = terrain[ti]*H;
+
+    // Zone size at this position (narrower later in the survey)
+    const progress = Math.max(0, Math.min(1, (last - sX) / surveyLen));
+    const localZoneSize = ZONE_SIZE_START + (ZONE_SIZE_END - ZONE_SIZE_START) * progress;
+    // Hard cap on obstacle height so it is ALWAYS fly-able-over while staying in zone.
+    // Zone spans reefY-(localZoneSize+20) .. reefY-20 → obstacle top must be above zone bottom
+    // AND leave enough room for the AUV (14px half-height) under the zone top.
+    // Maximum safe height = localZoneSize - 18 (comfortable margin)
+    const maxSafe = Math.max(18, localZoneSize - 18);
+
+    const r = Math.random();
+    let type, height, width;
+    if (r < 0.10) { type='fish_trap'; height=30+Math.random()*25; width=30+Math.random()*15; }
+    else if (r < 0.55) { type='large_fan'; height=34+Math.random()*30; width=20+Math.random()*15; }
+    else { type='large_coral'; height=28+Math.random()*25; width=25+Math.random()*20; }
+    height = Math.min(height, maxSafe);
+
+    h.push({ x: last, baseY, type, height, width, hit: false });
+  }
+  return h;
+}
+
+function generateFish(count, tw, H) {
+  const f = [];
+  for (let i = 0; i < count; i++) f.push({ x: Math.random()*tw, y: 60+Math.random()*(H*0.55), size: 5+Math.random()*12, speed: 0.3+Math.random()*1.2, color: rFC(), wobble: Math.random()*Math.PI*2, wobbleSpeed: 0.02+Math.random()*0.04, type: Math.random()<0.1?'turtle':'fish' });
+  return f;
+}
+
+// Sharks: 1-2 swim overhead in the survey area — player must dive under
+function generateSharks(H, surveyStartX, surveyEndX) {
+  const arr = [];
+  const count = 1 + Math.floor(Math.random() * 2); // 1 or 2
+  for (let i = 0; i < count; i++) {
+    const x = surveyStartX + (surveyEndX - surveyStartX) * (0.2 + 0.6 * Math.random());
+    arr.push({
+      x, y: H * (0.28 + Math.random() * 0.12),
+      size: 42 + Math.random() * 10,
+      wobble: Math.random() * Math.PI * 2,
+      wobbleSpeed: 0.02 + Math.random() * 0.015,
+      drift: 0.2 + Math.random() * 0.3,
+      dir: Math.random() < 0.5 ? -1 : 1,
+    });
+  }
+  return arr;
+}
+
+// Battery power-up: single battery LATE in the survey, positioned JUST ABOVE the imaging zone
+// so the player must briefly ascend out of filming altitude to grab it.
+function generateBatteryPickups(H, terrain, surveyStartX, surveyEndX) {
+  // Place at 72% of survey
+  const x = surveyStartX + (surveyEndX - surveyStartX) * 0.72;
+  const ti = Math.floor(x / 4);
+  const reefY = (ti >= 0 && ti < terrain.length) ? terrain[ti] * H : H * 0.75;
+  // Local zone size at that X (zone narrows through survey)
+  const len = Math.max(1, surveyEndX - surveyStartX);
+  const progress = Math.max(0, Math.min(1, (x - surveyStartX) / len));
+  const localZoneSize = ZONE_SIZE_START + (ZONE_SIZE_END - ZONE_SIZE_START) * progress;
+  // Battery sits ~40px above the top of the imaging zone
+  const zoneTop = reefY - localZoneSize - 20;
+  const y = zoneTop - 38;
+  return [{ x, y, collected: false, wobble: Math.random() * Math.PI * 2 }];
+}
+
+// Diver pair: two divers near each other, mid-water
+function generateDivers(H, surveyStartX, surveyEndX) {
+  const baseX = surveyStartX + (surveyEndX - surveyStartX) * (0.35 + 0.3 * Math.random());
+  const baseY = H * (0.34 + Math.random() * 0.08);
+  return [
+    { x: baseX, y: baseY, size: 26, wobble: Math.random() * Math.PI * 2, wobbleSpeed: 0.04, fin: Math.random() * Math.PI * 2 },
+    { x: baseX + 55, y: baseY + 10, size: 26, wobble: Math.random() * Math.PI * 2, wobbleSpeed: 0.04, fin: Math.random() * Math.PI * 2 },
+  ];
+}
+
+function generateBubbles(count, H) {
+  const b = [];
+  for (let i = 0; i < count; i++) b.push({ x: Math.random()*2000, y: Math.random()*H, size: 2+Math.random()*4, speed: 0.3+Math.random()*0.7, wobble: Math.random()*Math.PI*2 });
+  return b;
+}
+
+function rCC() { const c=['#ff6b9d','#ff8fab','#c9184a','#e05780','#ffd166','#f4a261','#e76f51','#06d6a0','#2ec4b6','#43aa8b','#8338ec','#b5179e','#ff006e']; return c[Math.floor(Math.random()*c.length)]; }
+function rFC() { const c=['#00d4ff','#ffd166','#ff6b6b','#4ecdc4','#a8e6cf','#fdcb6e','#74b9ff','#55efc4','#E10074']; return c[Math.floor(Math.random()*c.length)]; }
+function rCB() { const c=['#8b6f47','#a0785a','#c9956b','#7a6240','#9e7e5a','#b8925e']; return c[Math.floor(Math.random()*c.length)]; }
+
+// ============================================================
+// DRAWING — kept compact, same visual quality
+// ============================================================
+
+function drawSky() {
+  const H=canvas.height, skyH=H*0.08;
+  const g=ctx.createLinearGradient(0,0,0,skyH);
+  g.addColorStop(0,'#87CEEB'); g.addColorStop(0.6,'#b0e0f0'); g.addColorStop(1,'#d4f1f9');
+  ctx.fillStyle=g; ctx.fillRect(0,0,canvas.width,skyH);
+  ctx.fillStyle='rgba(255,240,100,0.6)'; ctx.beginPath(); ctx.arc(canvas.width*0.85,12,20,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='rgba(255,240,100,0.15)'; ctx.beginPath(); ctx.arc(canvas.width*0.85,12,35,0,Math.PI*2); ctx.fill();
+}
+
+function drawWater(scrollX) {
+  const W=canvas.width,H=canvas.height,surfY=H*0.08,t=Date.now()*0.001;
+  const dark = (game && game.mission && game.mission.darkness) ? game.mission.darkness : 0;
+  ctx.strokeStyle='rgba(150,220,255,0.5)'; ctx.lineWidth=2; ctx.beginPath();
+  for (let px=0;px<=W;px+=3) { const wy=surfY+Math.sin((px+scrollX*0.3)*0.03+t)*3+Math.sin((px+scrollX*0.2)*0.07+t*1.3)*1.5; px===0?ctx.moveTo(px,wy):ctx.lineTo(px,wy); }
+  ctx.stroke();
+  const wg=ctx.createLinearGradient(0,surfY,0,H);
+  // Mission 2: shift colors darker
+  if (dark > 0) {
+    wg.addColorStop(0, '#062a4f');
+    wg.addColorStop(0.15, '#061e3a');
+    wg.addColorStop(0.4, '#081a2e');
+    wg.addColorStop(1, '#03080f');
+  } else {
+    wg.addColorStop(0,'#0a3d6b'); wg.addColorStop(0.15,'#0a2d55'); wg.addColorStop(0.4,'#0d2545'); wg.addColorStop(1,'#061525');
+  }
+  ctx.fillStyle=wg; ctx.fillRect(0,surfY,W,H-surfY);
+  // Extra depth vignette for darker missions
+  if (dark > 0) {
+    const vg = ctx.createLinearGradient(0, surfY, 0, H);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, `rgba(0,0,0,${dark * 0.55})`);
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, surfY, W, H - surfY);
+  }
+  ctx.save(); ctx.globalAlpha=0.035;
+  for (let i=0;i<5;i++) { const rx=((i*250+100)-scrollX*0.04)%(W+300)-150; ctx.fillStyle='#6db8e0'; ctx.beginPath(); ctx.moveTo(rx,surfY); ctx.lineTo(rx-50,H*0.6); ctx.lineTo(rx+50,H*0.6); ctx.closePath(); ctx.fill(); }
+  ctx.restore();
+  ctx.save(); ctx.globalAlpha=0.12;
+  for (let i=0;i<25;i++) { const px=((i*97+13)-scrollX*0.15+i*31)%(W+40)-20; const py=(surfY+20+(i*67+Math.sin(t+i)*6)%(H-surfY-20)); ctx.fillStyle='#88ccee'; ctx.beginPath(); ctx.arc(px,py,1+(i%3)*0.4,0,Math.PI*2); ctx.fill(); }
+  ctx.restore();
+}
+
+function drawSpeedLines(speed) {
+  if (speed < 3.5) return;
+  const W=canvas.width, H=canvas.height;
+  const intensity = (speed - 3.5) / 4;
+  ctx.save();
+  ctx.globalAlpha = intensity * 0.15;
+  ctx.strokeStyle = '#88ccff';
+  ctx.lineWidth = 1;
+  const t = Date.now() * 0.01;
+  for (let i = 0; i < 12; i++) {
+    const y = (i * 53 + t * speed * 3) % H;
+    const len = 30 + intensity * 60;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(len, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Recovery scene — boat on surface with AUV onboard, traveling to site 2
+function drawRecoveryScene(g) {
+  const W = canvas.width, H = canvas.height;
+  const surfY = H * 0.35; // higher up — we're at the surface
+  const t = Date.now() * 0.001;
+
+  // Sky
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, surfY);
+  skyGrad.addColorStop(0, '#87CEEB');
+  skyGrad.addColorStop(1, '#b8e0ef');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, W, surfY);
+
+  // Sun
+  ctx.fillStyle = 'rgba(255, 240, 100, 0.8)';
+  ctx.beginPath(); ctx.arc(W * 0.82, surfY * 0.3, 32, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255, 240, 100, 0.2)';
+  ctx.beginPath(); ctx.arc(W * 0.82, surfY * 0.3, 55, 0, Math.PI * 2); ctx.fill();
+
+  // Moving clouds (parallax)
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  for (let i = 0; i < 5; i++) {
+    const cx = ((i * 280 + 120) - g.scrollX * 0.4) % (W + 400) - 200;
+    const cy = surfY * (0.2 + (i % 3) * 0.1);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 50, 16, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + 40, cy - 5, 35, 14, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx - 35, cy + 3, 30, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Distant coastline silhouette (parallax)
+  ctx.fillStyle = 'rgba(40, 60, 80, 0.55)';
+  ctx.beginPath();
+  ctx.moveTo(0, surfY);
+  for (let px = 0; px <= W; px += 10) {
+    const wy = surfY - 18 - Math.sin((px + g.scrollX * 0.15) * 0.01) * 8 - Math.sin((px - g.scrollX * 0.12) * 0.022 + 1) * 5;
+    ctx.lineTo(px, wy);
+  }
+  ctx.lineTo(W, surfY); ctx.closePath(); ctx.fill();
+
+  // Water body (below surface)
+  const wg = ctx.createLinearGradient(0, surfY, 0, H);
+  wg.addColorStop(0, '#0a4d7b');
+  wg.addColorStop(0.5, '#0a2d55');
+  wg.addColorStop(1, '#06162a');
+  ctx.fillStyle = wg;
+  ctx.fillRect(0, surfY, W, H - surfY);
+
+  // Water surface line with waves
+  ctx.strokeStyle = 'rgba(180, 230, 255, 0.6)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let px = 0; px <= W; px += 3) {
+    const wy = surfY + Math.sin((px + g.scrollX * 0.6) * 0.035 + t) * 3;
+    if (px === 0) ctx.moveTo(px, wy); else ctx.lineTo(px, wy);
+  }
+  ctx.stroke();
+
+  // Boat wake behind the boat
+  const boatX = W * 0.5;
+  const boatY = surfY - 14 + Math.sin(t * 1.5) * 3;
+  ctx.fillStyle = 'rgba(255,255,255,0.4)';
+  for (let i = 0; i < 8; i++) {
+    const wx = boatX - 40 - i * 14 + Math.sin(t * 3 + i) * 2;
+    const wy = surfY + 2 + Math.sin(t * 4 + i * 0.5) * 1.5;
+    ctx.beginPath();
+    ctx.ellipse(wx, wy, 10 - i * 0.8, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // --- Draw boat (bigger for this scene) ---
+  ctx.save();
+  ctx.translate(boatX, boatY);
+  // Hull
+  ctx.fillStyle = '#e6e9ef';
+  ctx.beginPath();
+  ctx.moveTo(-60, 0); ctx.lineTo(-50, 22); ctx.lineTo(50, 22); ctx.lineTo(60, 0);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#999'; ctx.lineWidth = 1.5; ctx.stroke();
+  // Waterline stripe
+  ctx.fillStyle = '#E10074';
+  ctx.fillRect(-55, 14, 110, 3);
+  // Cabin
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(-22, -22, 44, 22);
+  ctx.fillStyle = '#88bbdd';
+  ctx.fillRect(-18, -19, 14, 14);
+  ctx.fillRect(4, -19, 14, 14);
+  // Mast
+  ctx.strokeStyle = '#888'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, -22); ctx.lineTo(0, -48); ctx.stroke();
+  ctx.fillStyle = '#E10074';
+  ctx.beginPath(); ctx.arc(0, -50, 4, 0, Math.PI * 2); ctx.fill();
+  // Crane lifting the AUV
+  ctx.strokeStyle = '#555'; ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(30, -18); ctx.lineTo(42, -30); ctx.lineTo(52, -22);
+  ctx.stroke();
+  // Rope from crane to AUV
+  ctx.strokeStyle = '#cccc99'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(52, -22); ctx.lineTo(52, -6); ctx.stroke();
+  // Small AUV on deck (nestled in boat)
+  ctx.save();
+  ctx.translate(52, 2);
+  ctx.scale(0.4, 0.4);
+  // mini pink hull
+  ctx.fillStyle = '#E10074';
+  ctx.beginPath(); ctx.roundRect(-30, -14, 60, 28, 10); ctx.fill();
+  ctx.fillStyle = '#ff1a8c';
+  ctx.beginPath();
+  ctx.moveTo(30, -12); ctx.quadraticCurveTo(42, -6, 44, 0); ctx.quadraticCurveTo(42, 6, 30, 12);
+  ctx.closePath(); ctx.fill();
+  // eyes
+  ctx.fillStyle = '#00d4ff';
+  ctx.beginPath(); ctx.arc(38, 0, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  // VICAR label
+  ctx.fillStyle = '#E10074';
+  ctx.font = 'bold 9px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('VICAR', 0, 13);
+  ctx.textAlign = 'left';
+  ctx.restore();
+
+  // Status overlay — "TRANSITING TO SITE 2..."
+  const boxW = 460, boxH = 110;
+  const bx = W / 2 - boxW / 2, by = H / 2 + 60;
+  ctx.save();
+  ctx.fillStyle = 'rgba(5, 15, 30, 0.85)';
+  ctx.beginPath(); ctx.roundRect(bx, by, boxW, boxH, 12); ctx.fill();
+  ctx.strokeStyle = '#E10074'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(bx, by, boxW, boxH, 12); ctx.stroke();
+  ctx.fillStyle = '#E10074';
+  ctx.font = 'bold 20px Courier New,monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('🚤  TRANSITING TO SITE 2', W / 2, by + 32);
+  ctx.fillStyle = '#00d4ff'; ctx.font = 'bold 14px sans-serif';
+  ctx.fillText('AUV recovered · Batteries swapped · Deployed again soon', W / 2, by + 58);
+  // Progress bar
+  const pct = Math.min(1, g.recoveryT / g.recoveryDuration);
+  const pbX = bx + 30, pbW = boxW - 60, pbY = by + 78, pbH = 10;
+  ctx.fillStyle = 'rgba(255,255,255,0.1)';
+  ctx.beginPath(); ctx.roundRect(pbX, pbY, pbW, pbH, 5); ctx.fill();
+  ctx.fillStyle = '#E10074';
+  ctx.beginPath(); ctx.roundRect(pbX, pbY, pbW * pct, pbH, 5); ctx.fill();
+  ctx.textAlign = 'left';
+  ctx.restore();
+}
+
+function drawBoat(scrollX, atEnd) {
+  const W=canvas.width,H=canvas.height,surfY=H*0.08,t=Date.now()*0.001;
+  let bx = atEnd ? game.rovX+30 : game.boatWorldX-scrollX;
+  if (bx<-100||bx>W+100) return;
+  const bobY=surfY-10+Math.sin(t*1.2)*3;
+  ctx.save(); ctx.translate(bx,bobY);
+  ctx.fillStyle='#ddd'; ctx.beginPath(); ctx.moveTo(-35,0); ctx.lineTo(-30,12); ctx.lineTo(30,12); ctx.lineTo(35,0); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle='#999'; ctx.lineWidth=1; ctx.stroke();
+  ctx.fillStyle='#eee'; ctx.fillRect(-12,-14,24,14);
+  ctx.fillStyle='#88bbdd'; ctx.fillRect(-8,-11,7,7); ctx.fillRect(1,-11,7,7);
+  ctx.strokeStyle='#888'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(0,-14); ctx.lineTo(0,-30); ctx.stroke();
+  ctx.fillStyle='#E10074'; ctx.beginPath(); ctx.arc(0,-31,3,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#E10074'; ctx.font='bold 6px sans-serif'; ctx.textAlign='center'; ctx.fillText('VICAR',0,9);
+  ctx.restore();
+}
+
+function drawReef(terrain, scrollX) {
+  const W=canvas.width,H=canvas.height,si=Math.floor(scrollX/4);
+  ctx.beginPath(); ctx.moveTo(0,H);
+  for (let px=-4;px<=W+4;px+=4) { const ti=si+Math.floor(px/4); if(ti<0||ti>=terrain.length-1)continue; const y1=terrain[ti]*H,y2=terrain[Math.min(ti+1,terrain.length-1)]*H; ctx.lineTo(px,y1+(y2-y1)*((px%4)/4)); }
+  ctx.lineTo(W,H); ctx.closePath();
+  const rg=ctx.createLinearGradient(0,H*0.5,0,H);
+  rg.addColorStop(0,'#2d6a4f'); rg.addColorStop(0.35,'#1b4332'); rg.addColorStop(0.7,'#0d2818'); rg.addColorStop(1,'#081c15');
+  ctx.fillStyle=rg; ctx.fill();
+  ctx.beginPath();
+  for (let px=-4;px<=W+4;px+=4) { const ti=si+Math.floor(px/4); if(ti<0||ti>=terrain.length-1)continue; const y=terrain[ti]*H; px===-4?ctx.moveTo(px,y):ctx.lineTo(px,y); }
+  // Thick red danger outline on reef edge (the "crash floor")
+  ctx.strokeStyle='rgba(255,60,70,0.75)'; ctx.lineWidth=3;
+  ctx.shadowColor='#ff2244'; ctx.shadowBlur=8;
+  ctx.stroke();
+  ctx.shadowBlur=0;
+  // Reef top highlight on top
+  ctx.strokeStyle='#40916c'; ctx.lineWidth=1.5; ctx.stroke();
+}
+
+function drawDecoCoral(c, scrollX) {
+  const x=c.x-scrollX; if(x<-40||x>canvas.width+40)return;
+  const s=c.size, t=Date.now()*0.001;
+  ctx.save(); ctx.translate(x,c.y);
+  switch(c.type) {
+    case 'brain': ctx.fillStyle=c.color; ctx.beginPath(); ctx.ellipse(0,-s*0.3,s*0.5,s*0.35,0,0,Math.PI*2); ctx.fill(); break;
+    case 'small_branch': ctx.strokeStyle=c.color; ctx.lineWidth=2; ctx.lineCap='round'; for(let b=0;b<4;b++){const a=-Math.PI/2+(b-1.5)*0.35,l=s*0.7; ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(a)*l,Math.sin(a)*l);ctx.stroke();} break;
+    case 'small_fan': ctx.globalAlpha=0.6; ctx.rotate(Math.sin(t*0.8+c.x*0.01)*0.04); ctx.fillStyle=c.color; ctx.beginPath(); ctx.moveTo(0,0); ctx.quadraticCurveTo(-s*0.4,-s*0.5,-s*0.2,-s*0.8); ctx.quadraticCurveTo(0,-s*0.9,s*0.2,-s*0.8); ctx.quadraticCurveTo(s*0.4,-s*0.5,0,0); ctx.fill(); break;
+    case 'tube': ctx.fillStyle=c.color; ctx.beginPath(); ctx.roundRect(-3,-s*0.6,6,s*0.6,[3,3,0,0]); ctx.fill(); break;
+    case 'anemone': for(let a=0;a<8;a++){const ang=(a/8)*Math.PI*2,w=Math.sin(t*2+a)*0.1; ctx.strokeStyle=c.color;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(0,-3);ctx.lineTo(Math.cos(ang+w)*s*0.6,Math.sin(ang+w)*s*0.6-s*0.3);ctx.stroke();} break;
+  }
+  ctx.restore();
+}
+
+// Danger outline color — pulses toxic-green so all hazards read as "avoid"
+const HAZARD_OUTLINE = '#ff2244';
+const HAZARD_GLOW = '#ff4466';
+
+function drawHazard(h, scrollX) {
+  const x=h.x-scrollX; if(x<-60||x>canvas.width+60)return;
+  const t=Date.now()*0.001;
+  const pulse = 0.75 + Math.sin(t * 3 + h.x * 0.01) * 0.25;
+  ctx.save(); ctx.translate(x,h.baseY);
+
+  if (h.type==='fish_trap') {
+    const w=h.width,ht=h.height;
+    // Danger glow halo
+    ctx.save();
+    ctx.shadowColor = HAZARD_GLOW; ctx.shadowBlur = 18 * pulse;
+    ctx.strokeStyle = HAZARD_OUTLINE; ctx.lineWidth = 3;
+    ctx.strokeRect(-w/2, -ht, w, ht);
+    ctx.restore();
+    // Body fill
+    ctx.fillStyle = h.hit ? 'rgba(255,100,100,0.3)' : 'rgba(80,60,30,0.6)';
+    ctx.fillRect(-w/2, -ht, w, ht);
+    // Mesh
+    ctx.strokeStyle = 'rgba(140,120,80,0.7)'; ctx.lineWidth = 1;
+    for(let gy=-ht+8;gy<0;gy+=8){ctx.beginPath();ctx.moveTo(-w/2,gy);ctx.lineTo(w/2,gy);ctx.stroke();}
+    for(let gx=-w/2+8;gx<w/2;gx+=8){ctx.beginPath();ctx.moveTo(gx,-ht);ctx.lineTo(gx,0);ctx.stroke();}
+    // Rope trail
+    ctx.strokeStyle = 'rgba(120,100,60,0.5)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0,-ht); ctx.quadraticCurveTo(5,-ht-15,-3,-ht-25+Math.sin(t)*3); ctx.stroke();
+    // Skull mark (top of trap)
+    ctx.fillStyle = HAZARD_OUTLINE;
+    ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('☠', 0, -ht * 0.5 + 4);
+    ctx.textAlign = 'left';
+  } else if (h.type==='large_fan') {
+    const ht=h.height;
+    ctx.rotate(Math.sin(t*0.6+h.x*0.01)*0.06);
+    // Stem
+    ctx.strokeStyle = '#6b4f3a'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(0,-ht*0.3); ctx.stroke();
+    // Glow halo
+    ctx.save();
+    ctx.shadowColor = HAZARD_GLOW; ctx.shadowBlur = 16 * pulse;
+    // Fan shape outline
+    ctx.strokeStyle = HAZARD_OUTLINE; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0,-ht*0.3);
+    ctx.quadraticCurveTo(-h.width*0.7,-ht*0.6,-h.width*0.5,-ht);
+    ctx.quadraticCurveTo(0,-ht*1.1,h.width*0.5,-ht);
+    ctx.quadraticCurveTo(h.width*0.7,-ht*0.6,0,-ht*0.3);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+    // Fill
+    ctx.fillStyle = h.hit ? 'rgba(255,100,100,0.35)' : 'rgba(130,40,80,0.55)';
+    ctx.beginPath();
+    ctx.moveTo(0,-ht*0.3);
+    ctx.quadraticCurveTo(-h.width*0.7,-ht*0.6,-h.width*0.5,-ht);
+    ctx.quadraticCurveTo(0,-ht*1.1,h.width*0.5,-ht);
+    ctx.quadraticCurveTo(h.width*0.7,-ht*0.6,0,-ht*0.3);
+    ctx.fill();
+  } else {
+    // large_coral
+    const ht=h.height,w=h.width;
+    // Glow halo
+    ctx.save();
+    ctx.shadowColor = HAZARD_GLOW; ctx.shadowBlur = 16 * pulse;
+    ctx.strokeStyle = HAZARD_OUTLINE; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(0, -ht*0.5, w*0.6, ht*0.55, 0, 0, Math.PI*2);
+    ctx.stroke();
+    ctx.restore();
+    // Fill
+    ctx.fillStyle = h.hit ? 'rgba(255,100,100,0.4)' : '#6b4f2a';
+    ctx.beginPath();
+    ctx.ellipse(0, -ht*0.5, w*0.6, ht*0.55, 0, 0, Math.PI*2);
+    ctx.fill();
+    // Texture
+    ctx.strokeStyle = 'rgba(0,0,0,0.2)'; ctx.lineWidth = 1;
+    for(let r=-2;r<=2;r++){ctx.beginPath();ctx.arc(r*5,-ht*0.5,ht*0.25,0.4,2.7);ctx.stroke();}
+  }
+  ctx.restore();
+}
+
+function drawBatteryPickup(b, scrollX) {
+  if (b.collected) return;
+  const x = b.x - scrollX;
+  if (x < -60 || x > canvas.width + 60) return;
+  const t = Date.now() * 0.003;
+  b.wobble += 0.03;
+  const y = b.y + Math.sin(b.wobble) * 8;
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Outer pulsing halo — much bigger
+  const pulse = 0.7 + Math.sin(t * 3) * 0.3;
+  ctx.globalAlpha = 0.5 * pulse;
+  const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, 60);
+  halo.addColorStop(0, '#00ff88');
+  halo.addColorStop(0.5, 'rgba(0,255,136,0.25)');
+  halo.addColorStop(1, 'rgba(0,255,136,0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath(); ctx.arc(0, 0, 60, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // Battery body (larger: 44x28)
+  ctx.fillStyle = '#00ff88';
+  ctx.shadowColor = '#00ff88'; ctx.shadowBlur = 20;
+  ctx.beginPath(); ctx.roundRect(-22, -14, 40, 28, 4); ctx.fill();
+  ctx.shadowBlur = 0;
+  // Terminal nub
+  ctx.fillStyle = '#00cc66';
+  ctx.fillRect(18, -6, 7, 12);
+  // Inner fill bars
+  ctx.fillStyle = 'rgba(255,255,255,0.4)';
+  ctx.fillRect(-18, -10, 9, 20);
+  ctx.fillRect(-7, -10, 9, 20);
+  ctx.fillRect(4, -10, 9, 20);
+  // Border
+  ctx.strokeStyle = '#00cc66';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(-22, -14, 40, 28, 4); ctx.stroke();
+  // "+1 LIFE" label below
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 12px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.shadowColor = '#00aa55'; ctx.shadowBlur = 8;
+  ctx.fillText('+1 LIFE', 0, 30);
+  ctx.shadowBlur = 0;
+  // Lightning bolt icon on the body
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.moveTo(-2, -8); ctx.lineTo(3, -2); ctx.lineTo(-1, -2);
+  ctx.lineTo(2, 8); ctx.lineTo(-4, 1); ctx.lineTo(0, 1);
+  ctx.closePath(); ctx.fill();
+  // Floating sparkles (more, larger)
+  for (let i = 0; i < 6; i++) {
+    const sa = t + i * 1.2;
+    const sx = Math.cos(sa) * 36, sy = Math.sin(sa * 1.3) * 26;
+    ctx.fillStyle = '#aaffd4';
+    ctx.globalAlpha = 0.5 + Math.sin(t * 2 + i) * 0.5;
+    ctx.beginPath(); ctx.arc(sx, sy, 2 + Math.sin(t + i), 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+function drawShark(s, scrollX) {
+  const x = s.x - scrollX;
+  if (x < -80 || x > canvas.width + 80) return;
+  const sz = s.size;
+  const y = s.y + Math.sin(s.wobble) * 4;
+  ctx.save();
+  ctx.translate(x, y);
+  if (s.dir < 0) ctx.scale(-1, 1);
+  // Body gradient
+  const bg = ctx.createLinearGradient(0, -sz * 0.35, 0, sz * 0.35);
+  bg.addColorStop(0, '#7d8a94');
+  bg.addColorStop(0.55, '#4a5560');
+  bg.addColorStop(1, '#cfd5d9');
+  ctx.fillStyle = bg;
+  // Body
+  ctx.beginPath();
+  ctx.moveTo(-sz * 1.3, 0);
+  ctx.quadraticCurveTo(-sz * 0.9, -sz * 0.45, 0, -sz * 0.25);
+  ctx.quadraticCurveTo(sz * 0.95, -sz * 0.2, sz * 1.4, 0);
+  ctx.quadraticCurveTo(sz * 0.95, sz * 0.25, 0, sz * 0.3);
+  ctx.quadraticCurveTo(-sz * 0.9, sz * 0.35, -sz * 1.3, 0);
+  ctx.closePath();
+  ctx.fill();
+  // Dorsal fin
+  ctx.fillStyle = '#3a4450';
+  ctx.beginPath();
+  ctx.moveTo(-sz * 0.1, -sz * 0.35);
+  ctx.lineTo(sz * 0.1, -sz * 0.75);
+  ctx.lineTo(sz * 0.25, -sz * 0.35);
+  ctx.closePath();
+  ctx.fill();
+  // Pectoral fin
+  ctx.beginPath();
+  ctx.moveTo(-sz * 0.1, sz * 0.15);
+  ctx.lineTo(sz * 0.15, sz * 0.55);
+  ctx.lineTo(sz * 0.35, sz * 0.2);
+  ctx.closePath();
+  ctx.fill();
+  // Tail
+  const tailSwish = Math.sin(s.wobble * 2) * 0.3;
+  ctx.beginPath();
+  ctx.moveTo(-sz * 1.25, -sz * 0.05);
+  ctx.lineTo(-sz * 1.7, -sz * 0.5 + tailSwish * sz * 0.3);
+  ctx.lineTo(-sz * 1.55, 0);
+  ctx.lineTo(-sz * 1.7, sz * 0.5 + tailSwish * sz * 0.3);
+  ctx.closePath();
+  ctx.fill();
+  // Gill slits
+  ctx.strokeStyle = '#3a4450';
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.moveTo(-sz * 0.5 + i * 4, -sz * 0.15);
+    ctx.lineTo(-sz * 0.5 + i * 4, sz * 0.15);
+    ctx.stroke();
+  }
+  // Eye
+  ctx.fillStyle = '#000';
+  ctx.beginPath();
+  ctx.arc(sz * 0.95, -sz * 0.08, sz * 0.055, 0, Math.PI * 2);
+  ctx.fill();
+  // Mouth
+  ctx.strokeStyle = '#2a3340';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(sz * 1.2, sz * 0.08);
+  ctx.lineTo(sz * 0.8, sz * 0.15);
+  ctx.stroke();
+  // Teeth
+  ctx.fillStyle = '#fff';
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath();
+    ctx.moveTo(sz * 1.1 - i * 3, sz * 0.1);
+    ctx.lineTo(sz * 1.08 - i * 3, sz * 0.16);
+    ctx.lineTo(sz * 1.14 - i * 3, sz * 0.1);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawDiver(d, scrollX, buddyOffset) {
+  const x = d.x - scrollX;
+  if (x < -60 || x > canvas.width + 60) return;
+  const sz = d.size;
+  const y = d.y + Math.sin(d.wobble) * 3;
+  const finK = Math.sin(d.fin) * 0.5;
+  ctx.save();
+  ctx.translate(x, y);
+  // Tank
+  ctx.fillStyle = '#c8cbd0';
+  ctx.beginPath();
+  ctx.roundRect(-sz * 0.45, -sz * 0.55, sz * 0.35, sz * 0.8, 4);
+  ctx.fill();
+  ctx.strokeStyle = '#666';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  // Body (wetsuit)
+  ctx.fillStyle = '#1a1a2e';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, sz * 0.4, sz * 0.55, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Head / mask
+  ctx.fillStyle = '#2a2a3e';
+  ctx.beginPath();
+  ctx.arc(sz * 0.3, -sz * 0.45, sz * 0.22, 0, Math.PI * 2);
+  ctx.fill();
+  // Mask glass
+  ctx.fillStyle = '#88ccff';
+  ctx.beginPath();
+  ctx.ellipse(sz * 0.38, -sz * 0.48, sz * 0.14, sz * 0.1, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(sz * 0.38, -sz * 0.48, sz * 0.14, 0, Math.PI * 2);
+  ctx.stroke();
+  // Regulator hose
+  ctx.strokeStyle = '#333';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-sz * 0.3, -sz * 0.4);
+  ctx.quadraticCurveTo(0, -sz * 0.55, sz * 0.2, -sz * 0.35);
+  ctx.stroke();
+  // Arms
+  ctx.strokeStyle = '#1a1a2e';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(sz * 0.1, -sz * 0.05);
+  ctx.lineTo(sz * 0.5, sz * 0.15);
+  ctx.stroke();
+  // Fins (swooshing)
+  ctx.fillStyle = '#2a6ea8';
+  ctx.beginPath();
+  ctx.ellipse(-sz * 0.65 + finK * 5, sz * 0.35, sz * 0.3, sz * 0.15, finK * 0.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(-sz * 0.55 - finK * 5, sz * 0.55, sz * 0.3, sz * 0.15, -finK * 0.4, 0, Math.PI * 2);
+  ctx.fill();
+  // Bubbles rising from regulator
+  for (let i = 0; i < 3; i++) {
+    const bx = sz * 0.4 + (i * 4) - Math.sin(d.fin + i) * 2;
+    const by = -sz * 0.7 - i * 6 - (Date.now() * 0.04 + i * 30) % 20;
+    ctx.globalAlpha = 0.45 - i * 0.1;
+    ctx.strokeStyle = '#a0e6ff';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(bx, by, 2 + i, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+function drawFishE(f, scrollX) {
+  const x=f.x-scrollX*(0.5+f.speed*0.2), y=f.y+Math.sin(f.wobble)*8;
+  if(x<-25||x>canvas.width+25)return;
+  ctx.save(); ctx.translate(x,y); const s=f.size;
+  if(f.type==='turtle'){ctx.fillStyle='#2d6a4f';ctx.beginPath();ctx.ellipse(0,0,s,s*0.6,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#52b788';ctx.beginPath();ctx.ellipse(s*0.85,0,s*0.25,s*0.2,0,0,Math.PI*2);ctx.fill();}
+  else{ctx.fillStyle=f.color;ctx.beginPath();ctx.ellipse(0,0,s,s*0.4,0,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.moveTo(-s*0.65,0);ctx.lineTo(-s*1.2,-s*0.35);ctx.lineTo(-s*1.2,s*0.35);ctx.closePath();ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(s*0.35,-s*0.08,s*0.12,0,Math.PI*2);ctx.fill();ctx.fillStyle='#000';ctx.beginPath();ctx.arc(s*0.38,-s*0.08,s*0.06,0,Math.PI*2);ctx.fill();}
+  ctx.restore();
+}
+
+function drawBubbles(bubs, scrollX) {
+  ctx.save();
+  bubs.forEach(b=>{const x=(b.x-scrollX*0.2+Math.sin(b.wobble)*6),sx=((x%(canvas.width+40))+canvas.width+40)%(canvas.width+40)-20;b.y-=b.speed*0.5;b.wobble+=0.02;if(b.y<canvas.height*0.08)b.y=canvas.height;ctx.globalAlpha=0.18;ctx.strokeStyle='#88ddff';ctx.lineWidth=1;ctx.beginPath();ctx.arc(sx,b.y,b.size,0,Math.PI*2);ctx.stroke();});
+  ctx.restore();
+}
+
+// ============================================================
+// RANGERBOT
+// ============================================================
+
+function drawRangerBot(x, y, speed) {
+  const t=Date.now()*0.003;
+  ctx.save(); ctx.translate(x,y);
+  // Tilt — read from game.displayTilt which is interpolated in update()
+  ctx.rotate(game ? (game.displayTilt || 0) : 0);
+  // Thruster wash — cone that grows with speed
+  if (speed > 0.15) {
+    const len = 18 + speed * 10;          // length scales with speed
+    const wide = 6 + speed * 3;            // wider at high speed
+    ctx.save();
+    // Outer diffuse cone
+    const wakeGrad = ctx.createLinearGradient(-38, 0, -38 - len, 0);
+    wakeGrad.addColorStop(0, 'rgba(255, 200, 230, ' + Math.min(0.5, 0.12 + speed * 0.05) + ')');
+    wakeGrad.addColorStop(1, 'rgba(255, 200, 230, 0)');
+    ctx.fillStyle = wakeGrad;
+    ctx.beginPath();
+    ctx.moveTo(-38, -4);
+    ctx.lineTo(-38 - len, -wide + Math.sin(t * 10) * 1.5);
+    ctx.lineTo(-38 - len, wide - Math.sin(t * 10) * 1.5);
+    ctx.lineTo(-38, 4);
+    ctx.closePath();
+    ctx.fill();
+    // Bright inner cone
+    const innerGrad = ctx.createLinearGradient(-38, 0, -38 - len * 0.7, 0);
+    innerGrad.addColorStop(0, 'rgba(255, 230, 245, ' + Math.min(0.7, 0.2 + speed * 0.08) + ')');
+    innerGrad.addColorStop(1, 'rgba(255, 230, 245, 0)');
+    ctx.fillStyle = innerGrad;
+    ctx.beginPath();
+    ctx.moveTo(-38, -2.5);
+    ctx.lineTo(-38 - len * 0.6, -wide * 0.45);
+    ctx.lineTo(-38 - len * 0.6, wide * 0.45);
+    ctx.lineTo(-38, 2.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.shadowColor=PINK; ctx.shadowBlur=20;
+  ctx.fillStyle='#c2005e';ctx.beginPath();ctx.moveTo(-30,-2);ctx.lineTo(-38,-6);ctx.lineTo(-38,6);ctx.lineTo(-30,2);ctx.closePath();ctx.fill();
+  ctx.fillStyle=PINK;ctx.beginPath();ctx.roundRect(-30,-14,60,28,10);ctx.fill();
+  ctx.shadowBlur=0;
+  const sg=ctx.createLinearGradient(0,-14,0,14);sg.addColorStop(0,'rgba(255,255,255,0.25)');sg.addColorStop(0.3,'rgba(255,255,255,0.05)');sg.addColorStop(1,'rgba(0,0,0,0.15)');
+  ctx.fillStyle=sg;ctx.beginPath();ctx.roundRect(-30,-14,60,28,10);ctx.fill();
+  ctx.fillStyle='#ff1a8c';ctx.beginPath();ctx.moveTo(30,-12);ctx.quadraticCurveTo(42,-6,44,0);ctx.quadraticCurveTo(42,6,30,12);ctx.lineTo(30,-12);ctx.closePath();ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.15)';ctx.beginPath();ctx.moveTo(30,-10);ctx.quadraticCurveTo(38,-4,40,0);ctx.lineTo(30,-2);ctx.closePath();ctx.fill();
+  // Forward cam
+  ctx.fillStyle='#1a1a2e';ctx.beginPath();ctx.arc(38,0,6,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#00d4ff';ctx.beginPath();ctx.arc(38,0,4,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.5)';ctx.beginPath();ctx.arc(36.5,-1.5,1.2,0,Math.PI*2);ctx.fill();
+  // Down cams
+  ctx.fillStyle='#1a1a2e';ctx.beginPath();ctx.roundRect(-8,10,10,7,2);ctx.fill();
+  ctx.fillStyle='#00ff88';ctx.beginPath();ctx.arc(-3,15,2.5,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#1a1a2e';ctx.beginPath();ctx.roundRect(6,10,10,7,2);ctx.fill();
+  ctx.fillStyle='#00ff88';ctx.beginPath();ctx.arc(11,15,2.5,0,Math.PI*2);ctx.fill();
+  // (Imaging beam is handled by drawLightsOnReef only when in zone — no redundant cone here)
+  const inZ=game&&game.inZone;
+  // Thrusters
+  const pa=t*10*(Math.max(1,speed)/2.5);
+  ctx.fillStyle='#aa0060';
+  ctx.save();ctx.translate(-18,-14);ctx.fillRect(-5,-6,10,6);ctx.fillStyle='#880050';ctx.save();ctx.translate(0,-3);ctx.rotate(pa);ctx.fillRect(-6,-1,12,2);ctx.restore();ctx.restore();
+  ctx.save();ctx.fillStyle='#aa0060';ctx.translate(18,-14);ctx.fillRect(-5,-6,10,6);ctx.fillStyle='#880050';ctx.save();ctx.translate(0,-3);ctx.rotate(-pa);ctx.fillRect(-6,-1,12,2);ctx.restore();ctx.restore();
+  ctx.fillStyle='#aa0060';ctx.beginPath();ctx.roundRect(-40,-5,8,10,2);ctx.fill();ctx.fillStyle='#880050';ctx.save();ctx.translate(-36,0);ctx.rotate(pa*0.8);ctx.fillRect(-4,-1,8,2);ctx.restore();
+  // Label
+  ctx.fillStyle='rgba(255,255,255,0.85)';ctx.font='bold 8px sans-serif';ctx.textAlign='center';ctx.fillText('VICAR',0,3);
+  // LED
+  const lc=inZ?'#00ff88':(game&&game.phase==='survey'?'#ffd166':'#00d4ff');
+  ctx.fillStyle=lc;ctx.shadowColor=lc;ctx.shadowBlur=8;ctx.beginPath();ctx.arc(-20,-6,2.5,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
+  // Antenna
+  ctx.fillStyle='#cc0066';ctx.fillRect(-2,-18,4,5);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(0,-19,2,0,Math.PI*2);ctx.fill();
+  ctx.textAlign='left'; ctx.restore();
+}
+
+// ============================================================
+// IMAGING ZONE
+// ============================================================
+
+// When in zone: draw a bright yellow/white spotlight cone illuminating the reef below the AUV
+function drawLightsOnReef(g) {
+  const H = canvas.height;
+  const t = Date.now() * 0.003;
+  let reefY;
+  if (g._fakeReefY !== undefined) {
+    reefY = g._fakeReefY; // demo flat reef
+  } else {
+    const rovWX = g.scrollX + g.rovX;
+    const ti = Math.floor(rovWX / 4);
+    if (!g.terrain || ti < 0 || ti >= g.terrain.length) return;
+    reefY = g.terrain[ti] * H;
+  }
+  const distToReef = reefY - g.rovY;
+  if (distToReef < 15) return;
+
+  // Spotlight cone from AUV to reef — BRIGHT
+  const coneTopW = 26;
+  const coneBotW = distToReef * 1.0;
+  ctx.save();
+  // Additive blending makes the light feel glowing rather than painted
+  ctx.globalCompositeOperation = 'lighter';
+  // Outer soft halo
+  const outerGrad = ctx.createLinearGradient(g.rovX, g.rovY + 15, g.rovX, reefY);
+  outerGrad.addColorStop(0, 'rgba(255, 240, 150, 0.55)');
+  outerGrad.addColorStop(1, 'rgba(255, 240, 150, 0)');
+  ctx.fillStyle = outerGrad;
+  ctx.beginPath();
+  ctx.moveTo(g.rovX - coneTopW/2 - 6, g.rovY + 15);
+  ctx.lineTo(g.rovX - coneBotW/2 - 8, reefY);
+  ctx.lineTo(g.rovX + coneBotW/2 + 8, reefY);
+  ctx.lineTo(g.rovX + coneTopW/2 + 6, g.rovY + 15);
+  ctx.closePath();
+  ctx.fill();
+  // Bright inner cone
+  const grad = ctx.createLinearGradient(g.rovX, g.rovY + 15, g.rovX, reefY);
+  grad.addColorStop(0, 'rgba(255, 255, 220, 0.85)');
+  grad.addColorStop(0.6, 'rgba(255, 240, 130, 0.45)');
+  grad.addColorStop(1, 'rgba(255, 240, 130, 0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(g.rovX - coneTopW/2, g.rovY + 15);
+  ctx.lineTo(g.rovX - coneBotW/2, reefY);
+  ctx.lineTo(g.rovX + coneBotW/2, reefY);
+  ctx.lineTo(g.rovX + coneTopW/2, g.rovY + 15);
+  ctx.closePath();
+  ctx.fill();
+  // Intense patch on reef
+  const patchGrad = ctx.createRadialGradient(g.rovX, reefY - 2, 0, g.rovX, reefY - 2, coneBotW * 0.6);
+  patchGrad.addColorStop(0, 'rgba(255, 255, 240, 1.0)');
+  patchGrad.addColorStop(0.4, 'rgba(255, 240, 180, 0.7)');
+  patchGrad.addColorStop(1, 'rgba(255, 230, 130, 0)');
+  ctx.fillStyle = patchGrad;
+  ctx.beginPath();
+  ctx.ellipse(g.rovX, reefY - 2, coneBotW * 0.65, 14, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
+  // "REC" blinking dot + label on the HUD-like position above AUV
+  const recBlink = Math.sin(t * 4) > 0;
+  if (recBlink) {
+    ctx.fillStyle = '#ff4444';
+    ctx.shadowColor = '#ff4444'; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.arc(g.rovX - 40, g.rovY - 24, 3.5, 0, Math.PI*2); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillText('REC', g.rovX - 32, g.rovY - 21);
+  }
+  ctx.restore();
+}
+
+// Vertical marker at survey start / end — BIG visible race gate with a pink opening
+function drawSurveyMarker(g, worldX, label, color) {
+  const x = worldX - g.scrollX;
+  const W = canvas.width, H = canvas.height;
+  if (x < -100 || x > W + 100) return;
+  const ti = Math.floor(worldX / 4);
+  const reefY = (ti >= 0 && ti < g.terrain.length) ? g.terrain[ti] * H : H * 0.75;
+  const t = Date.now() * 0.003;
+  const pulse = 0.75 + Math.sin(t * 2.5) * 0.25;
+  const strobe = Math.floor(t * 4) % 2; // 0/1 on/off for animated stripes
+
+  // Zone extent at this X
+  const len = Math.max(1, g.surveyEndX - g.surveyStartX);
+  const progress = Math.max(0, Math.min(1, (worldX - g.surveyStartX) / len));
+  const localZS = ZONE_SIZE_START + (ZONE_SIZE_END - ZONE_SIZE_START) * progress;
+  const zoneTop = reefY - localZS - 20;
+  const zoneBot = reefY - 20;
+  const surfY = H * 0.08;
+
+  const isStart = label === 'START';
+  // Has player already crossed this gate?
+  const passed = (isStart ? g.crossedStart : g.crossedEnd);
+
+  ctx.save();
+
+  // ===== BLOCKED LANES (red hatching above & below zone) =====
+  const barW = 28;
+  // Above zone
+  const blockAboveH = zoneTop - surfY;
+  ctx.fillStyle = `rgba(255, 40, 60, ${0.3 * pulse})`;
+  ctx.fillRect(x - barW / 2, surfY, barW, blockAboveH);
+  // Animated diagonal hazard stripes
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x - barW / 2, surfY, barW, blockAboveH); ctx.clip();
+  ctx.strokeStyle = `rgba(255, 200, 80, ${0.75 * pulse})`;
+  ctx.lineWidth = 4;
+  for (let y = surfY - 40 + (t * 40) % 16; y < surfY + blockAboveH + 40; y += 16) {
+    ctx.beginPath(); ctx.moveTo(x - barW / 2 - 10, y); ctx.lineTo(x + barW / 2 + 10, y - 20); ctx.stroke();
+  }
+  ctx.restore();
+  // Border
+  ctx.strokeStyle = '#ff2244';
+  ctx.lineWidth = 3;
+  ctx.shadowColor = '#ff2244'; ctx.shadowBlur = 12 * pulse;
+  ctx.strokeRect(x - barW / 2, surfY, barW, blockAboveH);
+  ctx.shadowBlur = 0;
+
+  // Below zone
+  const blockBelowH = reefY - zoneBot;
+  ctx.fillStyle = `rgba(255, 40, 60, ${0.3 * pulse})`;
+  ctx.fillRect(x - barW / 2, zoneBot, barW, blockBelowH);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x - barW / 2, zoneBot, barW, blockBelowH); ctx.clip();
+  ctx.strokeStyle = `rgba(255, 200, 80, ${0.75 * pulse})`;
+  ctx.lineWidth = 4;
+  for (let y = zoneBot - 20 + (t * 40) % 16; y < zoneBot + blockBelowH + 20; y += 16) {
+    ctx.beginPath(); ctx.moveTo(x - barW / 2 - 10, y); ctx.lineTo(x + barW / 2 + 10, y - 20); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.strokeStyle = '#ff2244';
+  ctx.lineWidth = 3;
+  ctx.shadowColor = '#ff2244'; ctx.shadowBlur = 12 * pulse;
+  ctx.strokeRect(x - barW / 2, zoneBot, barW, blockBelowH);
+  ctx.shadowBlur = 0;
+
+  // ===== GATE OPENING (pink "pass through here") =====
+  const openColor = passed ? '#00ff88' : color;
+  ctx.fillStyle = openColor;
+  ctx.globalAlpha = 0.45 * pulse;
+  ctx.fillRect(x - barW / 2, zoneTop, barW, zoneBot - zoneTop);
+  ctx.globalAlpha = 1;
+  // Gate cap bars
+  ctx.strokeStyle = openColor;
+  ctx.lineWidth = 5;
+  ctx.shadowColor = openColor; ctx.shadowBlur = 18 * pulse;
+  ctx.beginPath();
+  ctx.moveTo(x - barW / 2 - 6, zoneTop); ctx.lineTo(x + barW / 2 + 6, zoneTop);
+  ctx.moveTo(x - barW / 2 - 6, zoneBot); ctx.lineTo(x + barW / 2 + 6, zoneBot);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // ===== ARROW INDICATOR — animated "fly here" pointing into the gate =====
+  if (!passed) {
+    const zoneMidY = (zoneTop + zoneBot) / 2;
+    const arrowBob = Math.sin(t * 5) * 6;
+    ctx.save();
+    ctx.translate(x, zoneMidY + arrowBob);
+    ctx.fillStyle = openColor;
+    ctx.shadowColor = openColor; ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.moveTo(-16, -12); ctx.lineTo(0, -4); ctx.lineTo(16, -12);
+    ctx.lineTo(16, -2); ctx.lineTo(0, 6); ctx.lineTo(-16, -2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.shadowBlur = 0;
+    ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('FLY HERE', 0, 2);
+    ctx.restore();
+  }
+
+  // ===== LABEL BANNER at top =====
+  const banY = H * 0.11;
+  const banW = 140, banH = 32;
+  ctx.fillStyle = strobe ? 'rgba(0,0,0,0.95)' : `rgba(${color === '#00ff88' ? '0,40,20' : '40,0,10'},0.95)`;
+  ctx.beginPath(); ctx.roundRect(x - banW / 2, banY - banH / 2, banW, banH, 8); ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.shadowColor = color; ctx.shadowBlur = 16 * pulse;
+  ctx.beginPath(); ctx.roundRect(x - banW / 2, banY - banH / 2, banW, banH, 8); ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = color;
+  ctx.font = 'bold 18px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(label, x, banY + 6);
+  // Checkered pattern hint
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  ctx.font = 'bold 10px sans-serif';
+  ctx.fillText(isStart ? '🏁 GATE' : '🏁 FINISH', x, banY - 10);
+  ctx.textAlign = 'left';
+
+  ctx.restore();
+}
+
+// New demo scene — emulates actual gameplay with scrolling reef + scripted AUV behavior
+function drawDemoScene(g) {
+  const W = canvas.width, H = canvas.height;
+  const t = Date.now() * 0.001;
+
+  // Helper: reef Y at a given world X (matches runScriptedDemo's formula)
+  const reefAt = (wx) => {
+    const contour = Math.min(1, Math.max(0, (wx - 400) / 1200));
+    return H * 0.78
+      + Math.sin(wx * 0.01) * 14 * contour
+      + Math.sin(wx * 0.022 + 1.3) * 8 * contour;
+  };
+
+  // Paint the scrolling contoured reef
+  ctx.beginPath();
+  ctx.moveTo(0, H);
+  for (let px = 0; px <= W; px += 4) {
+    const wx = g.scrollX + px;
+    ctx.lineTo(px, reefAt(wx));
+  }
+  ctx.lineTo(W, H);
+  ctx.closePath();
+  const rg = ctx.createLinearGradient(0, H * 0.7, 0, H);
+  rg.addColorStop(0, '#2d6a4f');
+  rg.addColorStop(0.4, '#1b4332');
+  rg.addColorStop(1, '#081c15');
+  ctx.fillStyle = rg;
+  ctx.fill();
+
+  // Red crash edge on reef top
+  ctx.beginPath();
+  for (let px = 0; px <= W; px += 4) {
+    const wx = g.scrollX + px;
+    const ry = reefAt(wx);
+    if (px === 0) ctx.moveTo(px, ry); else ctx.lineTo(px, ry);
+  }
+  ctx.strokeStyle = 'rgba(255,60,70,0.75)'; ctx.lineWidth = 3;
+  ctx.shadowColor = '#ff2244'; ctx.shadowBlur = 8;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = '#40916c'; ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // The "current reef Y" under the AUV (for placing decorative corals and zone band)
+  const reefY = g._introReefY || H * 0.78;
+  const zoneTop = g._introZoneTop || (reefY - 130);
+  const zoneBot = g._introZoneBot || (reefY - 20);
+
+  // Scrolling decorative corals on reef (follow contour)
+  for (let i = 0; i < 14; i++) {
+    const wx = (i * 90 + 30 - g.scrollX * 0.95) % (W + 180) - 90;
+    const cx = wx < 0 ? wx + W + 180 : wx;
+    const localReef = reefAt(g.scrollX + cx);
+    const col = ['#ff6b9d','#ffd166','#8338ec','#06d6a0','#e05780','#f4a261','#4ecdc4'][i % 7];
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.ellipse(cx, localReef - 5, 8 + (i % 3) * 3, 4 + (i % 2) * 2, 0, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // A couple of demo "hazards" on the reef for visual flavor
+  const dHazardX = ((-g.scrollX * 0.95 + 420) % (W + 400)) - 60;
+  if (dHazardX > -60 && dHazardX < W + 60) {
+    const hazReefY = reefAt(g.scrollX + dHazardX);
+    ctx.save();
+    ctx.translate(dHazardX, hazReefY);
+    ctx.shadowColor = '#ff4466'; ctx.shadowBlur = 14 + Math.sin(t * 3) * 4;
+    ctx.strokeStyle = '#ff2244'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(0, -20, 18, 20, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#6b4f2a';
+    ctx.beginPath();
+    ctx.ellipse(0, -20, 18, 20, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Imaging zone band (pink) — follows the reef contour
+  ctx.save();
+  ctx.globalAlpha = 0.14;
+  ctx.fillStyle = PINK;
+  ctx.beginPath();
+  for (let px = 0; px <= W; px += 4) {
+    const wx = g.scrollX + px;
+    const ry = reefAt(wx);
+    if (px === 0) ctx.moveTo(px, ry - 130);
+    else ctx.lineTo(px, ry - 130);
+  }
+  for (let px = W; px >= 0; px -= 4) {
+    const wx = g.scrollX + px;
+    const ry = reefAt(wx);
+    ctx.lineTo(px, ry - 20);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.globalAlpha = 0.4;
+  ctx.setLineDash([10, 8]);
+  ctx.strokeStyle = PINK; ctx.lineWidth = 2;
+  // Zone top
+  ctx.beginPath();
+  for (let px = 0; px <= W; px += 4) {
+    const wx = g.scrollX + px;
+    const y = reefAt(wx) - 130;
+    if (px === 0) ctx.moveTo(px, y); else ctx.lineTo(px, y);
+  }
+  ctx.stroke();
+  // Zone bottom
+  ctx.beginPath();
+  for (let px = 0; px <= W; px += 4) {
+    const wx = g.scrollX + px;
+    const y = reefAt(wx) - 20;
+    if (px === 0) ctx.moveTo(px, y); else ctx.lineTo(px, y);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // Lights-on when in zone
+  if (g.inZone) drawLightsOnReef({ rovX: g.rovX, rovY: g.rovY, terrain: null, scrollX: 0, _fakeReefY: reefY });
+}
+
+// HUD tailored for the tutorial — shows the essentials so the demo looks like the game
+function drawDemoHUD(g) {
+  const W = canvas.width, H = canvas.height;
+  const hudH = 95;
+  const hudY = H - hudH;
+  ctx.fillStyle = 'rgba(5, 10, 22, 0.92)';
+  ctx.fillRect(0, hudY, W, hudH);
+  ctx.fillStyle = PINK; ctx.fillRect(0, hudY, W, 3);
+  ctx.shadowColor = PINK; ctx.shadowBlur = 12;
+  ctx.fillRect(0, hudY, W, 1); ctx.shadowBlur = 0;
+
+  const padX = 18;
+  const cellY = hudY + 12;
+  const labelFont = 'bold 12px sans-serif';
+  const valueFont = 'bold 16px Courier New,monospace';
+
+  // BATTERY
+  let x = padX;
+  ctx.fillStyle = '#9db5ca'; ctx.font = labelFont; ctx.textAlign = 'left';
+  ctx.fillText('BATTERY', x, cellY + 2);
+  const battCellW = 28, battCellH = 15, battGap = 5;
+  for (let i = 0; i < 3; i++) {
+    const bx = x + i * (battCellW + battGap);
+    const by = cellY + 18;
+    ctx.fillStyle = '#00ff88';
+    ctx.beginPath(); ctx.roundRect(bx, by, battCellW, battCellH, 3); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(bx + 2, by + 1, battCellW - 4, 5);
+    ctx.fillStyle = '#00ff88';
+    ctx.fillRect(bx + battCellW, by + 4, 3, 7);
+  }
+  ctx.fillStyle = '#00ff88';
+  ctx.font = 'bold 24px Courier New,monospace';
+  ctx.fillText('3/3', x + 3 * (battCellW + battGap) + 6, cellY + 32);
+
+  // TIMER — shows as the actual mission duration, dim until the mission starts
+  x = padX + (W - padX * 2) / 5;
+  ctx.fillStyle = '#9db5ca'; ctx.font = labelFont;
+  ctx.fillText('TIME', x, cellY + 2);
+  ctx.fillStyle = 'rgba(0, 212, 255, 0.55)';
+  ctx.font = 'bold 30px Courier New,monospace';
+  ctx.fillText('50s', x, cellY + 32);
+  ctx.fillStyle = '#ffd166'; ctx.font = 'bold 9px sans-serif';
+  ctx.fillText('STARTS AT GATE', x, cellY + 50);
+
+  // SPEEDOMETER — with clear SLOW / FAST markers
+  x = padX + (W - padX * 2) * 2 / 5;
+  const spBarW = (W - padX * 2) / 5 - 30, spBarH = 16;
+  const spBarY = cellY + 36;
+  ctx.fillStyle = '#9db5ca'; ctx.font = labelFont;
+  ctx.fillText('SPEED', x, cellY + 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.1)';
+  ctx.beginPath(); ctx.roundRect(x, spBarY, spBarW, spBarH, 4); ctx.fill();
+  // Sweet spot band
+  const sStart = x + spBarW * (0.8 / SPEEDOMETER_MAX);
+  const sEnd   = x + spBarW * (CAMERA_SPEED_LIMIT / SPEEDOMETER_MAX);
+  ctx.fillStyle = 'rgba(0, 255, 136, 0.25)';
+  ctx.fillRect(sStart, spBarY, sEnd - sStart, spBarH);
+  // RED DANGER ZONE — past speed limit
+  ctx.fillStyle = 'rgba(255, 40, 60, 0.35)';
+  ctx.fillRect(sEnd, spBarY, (x + spBarW) - sEnd, spBarH);
+  // Fill
+  const sPct = Math.max(0, Math.min(1, g.speed / SPEEDOMETER_MAX));
+  const tooSlowNow = g.speed < 0.8 && g.speed > 0.05;
+  const sCol = g.tooFast ? '#ff4444' : tooSlowNow ? '#ffa852' : sPct > 0.55 ? '#ffd166' : '#00ff88';
+  ctx.fillStyle = sCol;
+  ctx.beginPath(); ctx.roundRect(x, spBarY, spBarW * sPct, spBarH, 4); ctx.fill();
+  // Blinking TOO FAST arrow when in redline
+  if (g.tooFast) {
+    const blink = Math.floor(Date.now() * 0.008) % 2;
+    if (blink) {
+      ctx.fillStyle = '#ff4444';
+      ctx.beginPath();
+      ctx.moveTo(x + spBarW * sPct, spBarY - 6);
+      ctx.lineTo(x + spBarW * sPct + 6, spBarY - 2);
+      ctx.lineTo(x + spBarW * sPct - 6, spBarY - 2);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+  // Tick marks
+  ctx.strokeStyle = '#ffa852'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(sStart, spBarY - 3); ctx.lineTo(sStart, spBarY + spBarH + 3); ctx.stroke();
+  ctx.strokeStyle = '#ff4444'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(sEnd, spBarY - 3); ctx.lineTo(sEnd, spBarY + spBarH + 3); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.roundRect(x, spBarY, spBarW, spBarH, 4); ctx.stroke();
+  // Numeric
+  ctx.fillStyle = sCol; ctx.font = valueFont;
+  ctx.fillText(g.speed.toFixed(1) + ' kn', x, cellY + 30);
+  ctx.fillStyle = '#ffa852'; ctx.font = 'bold 9px sans-serif';
+  ctx.fillText('SLOW', sStart - 14, spBarY + spBarH + 14);
+  ctx.fillStyle = '#ff4444';
+  ctx.fillText('TOO FAST', sEnd - 4, spBarY + spBarH + 14);
+
+  // MISSION / FILM (flat during tutorial)
+  x = padX + (W - padX * 2) * 3 / 5;
+  ctx.fillStyle = '#9db5ca'; ctx.font = labelFont;
+  ctx.fillText('MISSION', x, cellY + 2);
+  const mBarW = (W - padX * 2) / 5 - 30, mBarH = 16;
+  const mBarY = cellY + 36;
+  ctx.fillStyle = 'rgba(255,255,255,0.1)';
+  ctx.beginPath(); ctx.roundRect(x, mBarY, mBarW, mBarH, 4); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(x, mBarY, mBarW, mBarH, 4); ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.font = valueFont;
+  ctx.fillText('0%', x, cellY + 30);
+
+  x = padX + (W - padX * 2) * 4 / 5;
+  ctx.fillStyle = '#9db5ca'; ctx.font = labelFont;
+  ctx.fillText('FILM', x, cellY + 2);
+  const fBarW = (W - padX * 2) / 5 - 30, fBarH = 16;
+  const fBarY = cellY + 36;
+  ctx.fillStyle = 'rgba(255,255,255,0.1)';
+  ctx.beginPath(); ctx.roundRect(x, fBarY, fBarW, fBarH, 4); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(x, fBarY, fBarW, fBarH, 4); ctx.stroke();
+  // Live fill based on in-zone state during demo
+  if (g.inZone) {
+    ctx.fillStyle = '#00ff88';
+    ctx.beginPath(); ctx.roundRect(x, fBarY, fBarW * 0.3, fBarH, 4); ctx.fill();
+  }
+  ctx.fillStyle = '#fff'; ctx.font = valueFont;
+  ctx.fillText(g.inZone ? '📸 FILMING' : '— no film', x, cellY + 30);
+
+  // Tutorial banner
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#E10074';
+  ctx.font = 'bold 11px Courier New,monospace';
+  ctx.fillText('◄ TUTORIAL MODE ►', W / 2, hudY - 10);
+  ctx.textAlign = 'left';
+
+  // Status chip (above HUD)
+  const statusY = hudY - 32;
+  let txt, col;
+  if (g.tooFast) { txt = '⚠ TOO FAST — CAMERA OFF'; col = '#ff4444'; }
+  else if (g.inZone) { txt = '🎥 FILMING — ON TARGET'; col = '#00ff88'; }
+  else if (g.rovY < g._introZoneTop) { txt = '⬆ TOO HIGH — NO FILM'; col = '#ffa852'; }
+  else if (g.rovY > g._introZoneBot) { txt = '⬇ TOO LOW — CRASH RISK'; col = '#ff6b6b'; }
+  else { txt = '🐢 PICK UP SPEED'; col = '#ffa852'; }
+  const bw = 260, bh = 22;
+  ctx.fillStyle = 'rgba(5,15,30,0.8)';
+  ctx.beginPath(); ctx.roundRect(W/2 - bw/2, statusY, bw, bh, 11); ctx.fill();
+  ctx.strokeStyle = col; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(W/2 - bw/2, statusY, bw, bh, 11); ctx.stroke();
+  ctx.fillStyle = col; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(txt, W/2, statusY + 15);
+  ctx.textAlign = 'left';
+}
+
+// Interactive demo popup — shows current step + hold progress
+function drawDemoPopup(g) {
+  const W = canvas.width, H = canvas.height;
+  const stepIdx = g.demoStep || 0;
+  const step = DEMO_STEPS[stepIdx];
+  if (!step) return;
+
+  // Color per step
+  const colorMap = ['#00ff88', '#ffa852', '#ff4444', '#ff4444', '#00ff88', '#ffd166'];
+  const color = colorMap[stepIdx] || '#00d4ff';
+
+  // Popup box
+  ctx.save();
+  const bw = 400, bh = 78;
+  const bx = 24, by = 64;
+  const pulse = 0.88 + Math.sin(Date.now() * 0.003) * 0.12;
+  ctx.fillStyle = 'rgba(5, 15, 30, 0.95)';
+  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 12); ctx.fill();
+  ctx.strokeStyle = color; ctx.lineWidth = 3;
+  ctx.shadowColor = color; ctx.shadowBlur = 20 * pulse;
+  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 12); ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Title + body
+  ctx.fillStyle = color;
+  ctx.font = 'bold 20px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(step.title, bx + 16, by + 28);
+  ctx.fillStyle = '#d0e8f5';
+  ctx.font = '14px sans-serif';
+  ctx.fillText(step.body, bx + 16, by + 50);
+
+  // Hold progress bar (if step has a hold)
+  if (step.hold > 0) {
+    const pr = Math.min(1, (g.demoHoldTime || 0) / step.hold);
+    const pbX = bx + 16, pbY = by + 62, pbW = bw - 32, pbH = 6;
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.beginPath(); ctx.roundRect(pbX, pbY, pbW, pbH, 3); ctx.fill();
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.roundRect(pbX, pbY, pbW * pr, pbH, 3); ctx.fill();
+  } else {
+    // No hold — just show a cue line
+    ctx.fillStyle = '#7ec8e3';
+    ctx.font = 'italic 11px sans-serif';
+    ctx.fillText(stepIdx === DEMO_STEPS.length - 1 ? 'Tutorial complete!' : 'Do it once to continue', bx + 16, by + 68);
+  }
+  ctx.restore();
+
+  // Step counter dots
+  ctx.save();
+  const dotsN = DEMO_STEPS.length;
+  const dotsStartX = 40;
+  for (let i = 0; i < dotsN; i++) {
+    const dx = dotsStartX + i * 18;
+    const dy = 160;
+    if (i < stepIdx) {
+      // Completed
+      ctx.fillStyle = '#00ff88';
+      ctx.beginPath(); ctx.arc(dx, dy, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#003322';
+      ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('✓', dx, dy + 3);
+    } else if (i === stepIdx) {
+      // Current
+      ctx.fillStyle = color;
+      ctx.shadowColor = color; ctx.shadowBlur = 10;
+      ctx.beginPath(); ctx.arc(dx, dy, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+    } else {
+      // Future
+      ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(dx, dy, 5, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+  ctx.textAlign = 'left';
+  ctx.restore();
+}
+
+// Legacy practice scene / labels kept for now (unused when demo mode active)
+function drawIntroPracticeScene(g) {
+  const W = canvas.width, H = canvas.height;
+  const reefY = H * 0.78;
+  const zoneSize = 110;
+  const zoneTop = reefY - zoneSize - 20;
+  const zoneBot = reefY - 20;
+  const practiceLeft = 0, practiceRight = W * 0.52; // left half only — terminal covers right
+
+  // Flat reef rectangle
+  const rg = ctx.createLinearGradient(0, reefY, 0, H);
+  rg.addColorStop(0, '#2d6a4f');
+  rg.addColorStop(0.4, '#1b4332');
+  rg.addColorStop(1, '#081c15');
+  ctx.fillStyle = rg;
+  ctx.fillRect(practiceLeft, reefY, practiceRight - practiceLeft, H - reefY);
+  // Red "CRASH FLOOR" edge
+  ctx.strokeStyle = 'rgba(255,60,70,0.6)'; ctx.lineWidth = 3;
+  ctx.shadowColor = '#ff2244'; ctx.shadowBlur = 6;
+  ctx.beginPath(); ctx.moveTo(practiceLeft, reefY); ctx.lineTo(practiceRight, reefY); ctx.stroke();
+  ctx.shadowBlur = 0;
+  // Decorative corals sprinkled on reef
+  for (let i = 0; i < 6; i++) {
+    const cx = practiceLeft + 40 + i * 70;
+    if (cx > practiceRight - 20) break;
+    ctx.fillStyle = ['#ff6b9d', '#ffd166', '#8338ec', '#06d6a0', '#e05780', '#f4a261'][i % 6];
+    ctx.beginPath(); ctx.ellipse(cx, reefY - 6, 10, 5, 0, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Imaging zone band (pink tinted)
+  ctx.save();
+  ctx.globalAlpha = 0.14;
+  ctx.fillStyle = PINK;
+  ctx.fillRect(practiceLeft, zoneTop, practiceRight - practiceLeft, zoneSize);
+  ctx.globalAlpha = 0.4;
+  ctx.setLineDash([10, 8]);
+  ctx.strokeStyle = PINK; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(practiceLeft, zoneTop); ctx.lineTo(practiceRight, zoneTop); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(practiceLeft, zoneBot); ctx.lineTo(practiceRight, zoneBot); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // Zone labels
+  ctx.save();
+  ctx.fillStyle = '#ff66aa';
+  ctx.font = 'bold 13px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('⬆ TOO HIGH — NO FILM', 14, zoneTop - 6);
+  ctx.fillStyle = '#ff66aa';
+  ctx.fillText('⬇ TOO LOW — CRASH!', 14, zoneBot + 16);
+  // Middle "SWEET SPOT" label
+  ctx.fillStyle = '#ffd166';
+  ctx.font = 'bold 14px sans-serif';
+  ctx.fillText('◄ FILMING ZONE — STAY HERE ►', 14, (zoneTop + zoneBot) / 2 + 5);
+  ctx.textAlign = 'left';
+  ctx.restore();
+
+  // Store dynamic zone info on game for drawRangerBot's in-zone check
+  g._introZoneTop = zoneTop;
+  g._introZoneBot = zoneBot;
+  g._introReefY = reefY;
+  g.inZone = (g.rovY >= zoneTop && g.rovY <= zoneBot) && g.speed <= CAMERA_SPEED_LIMIT;
+}
+
+// Big feedback label showing current practice status
+function drawIntroPracticeLabels(g) {
+  const W = canvas.width, H = canvas.height;
+  const t = Date.now() * 0.003;
+  const pulse = 0.85 + Math.sin(t * 3) * 0.15;
+  const inZone = g.inZone && !g.tooFast;
+  const tooFastNow = g.speed > CAMERA_SPEED_LIMIT;
+  const tooSlowNow = g.speed < 0.7 && g.speed > 0.05;
+
+  // Big status chip floating top-left of practice area
+  ctx.save();
+  let label, col, sub;
+  if (tooFastNow) {
+    label = '⚠ TOO FAST';
+    sub = 'CAMERA STOPPED';
+    col = '#ff4444';
+  } else if (inZone) {
+    label = '🎥 FILMING';
+    sub = 'PERFECT ALTITUDE';
+    col = '#00ff88';
+  } else if (g.rovY < g._introZoneTop) {
+    label = '⬆ TOO HIGH';
+    sub = 'dive down (B)';
+    col = '#ffa852';
+  } else if (g.rovY > g._introZoneBot) {
+    label = '⬇ TOO LOW';
+    sub = 'rise up (Y)';
+    col = '#ff6b6b';
+  } else if (tooSlowNow) {
+    label = '🐢 TOO SLOW';
+    sub = 'hit the gas (RT)';
+    col = '#ffa852';
+  } else {
+    label = 'PRACTICE';
+    sub = 'try the controls!';
+    col = '#00d4ff';
+  }
+
+  const bw = 210, bh = 60, bx = 20, by = 68;
+  ctx.globalAlpha = 0.94;
+  ctx.fillStyle = 'rgba(5,15,30,0.92)';
+  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 10); ctx.fill();
+  ctx.strokeStyle = col; ctx.lineWidth = 2.5;
+  ctx.shadowColor = col; ctx.shadowBlur = 14 * pulse;
+  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 10); ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = col;
+  ctx.font = 'bold 18px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(label, bx + 14, by + 26);
+  ctx.fillStyle = '#9db5ca';
+  ctx.font = '12px sans-serif';
+  ctx.fillText(sub, bx + 14, by + 46);
+  ctx.restore();
+
+  // Speed gauge in the practice area (so they see speed responding)
+  const spBarX = 20, spBarY = 145, spBarW = 220, spBarH = 14;
+  ctx.save();
+  ctx.fillStyle = 'rgba(5,15,30,0.7)';
+  ctx.beginPath(); ctx.roundRect(spBarX - 8, spBarY - 18, spBarW + 16, spBarH + 30, 8); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(spBarX - 8, spBarY - 18, spBarW + 16, spBarH + 30, 8); ctx.stroke();
+  // Label
+  ctx.fillStyle = '#9db5ca';
+  ctx.font = 'bold 11px sans-serif';
+  ctx.fillText('SPEED', spBarX, spBarY - 4);
+  // Track
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  ctx.beginPath(); ctx.roundRect(spBarX, spBarY, spBarW, spBarH, 4); ctx.fill();
+  // Sweet spot green band
+  const sStart = spBarX + spBarW * (0.7 / SPEEDOMETER_MAX);
+  const sEnd = spBarX + spBarW * (CAMERA_SPEED_LIMIT / SPEEDOMETER_MAX);
+  ctx.fillStyle = 'rgba(0,255,136,0.22)';
+  ctx.fillRect(sStart, spBarY, sEnd - sStart, spBarH);
+  // Fill
+  const sPct = Math.max(0, Math.min(1, g.speed / SPEEDOMETER_MAX));
+  const sCol = tooFastNow ? '#ff4444' : tooSlowNow ? '#ffa852' : sPct > 0.55 ? '#ffd166' : '#00ff88';
+  ctx.fillStyle = sCol;
+  ctx.beginPath(); ctx.roundRect(spBarX, spBarY, spBarW * sPct, spBarH, 4); ctx.fill();
+  // Tick marks
+  ctx.strokeStyle = '#ffa852'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(sStart, spBarY - 3); ctx.lineTo(sStart, spBarY + spBarH + 3); ctx.stroke();
+  ctx.strokeStyle = '#ff4444'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(sEnd, spBarY - 3); ctx.lineTo(sEnd, spBarY + spBarH + 3); ctx.stroke();
+  // Labels under tick marks
+  ctx.fillStyle = '#ffa852';
+  ctx.font = 'bold 9px sans-serif';
+  ctx.fillText('SLOW', sStart - 14, spBarY + spBarH + 14);
+  ctx.fillStyle = '#ff4444';
+  ctx.fillText('FAST', sEnd - 12, spBarY + spBarH + 14);
+  ctx.fillStyle = sCol; ctx.font = 'bold 12px Courier New,monospace';
+  ctx.fillText(g.speed.toFixed(1) + ' kn', spBarX + spBarW + 6, spBarY + 11);
+  ctx.restore();
+}
+
+function drawZone(terrain, scrollX, zs) {
+  const W=canvas.width,H=canvas.height,si=Math.floor(scrollX/4);
+  if(!game||game.phase==='success'||game.phase==='fail')return;
+  // Fainter during descent (preview), full opacity during survey
+  const previewMode = game.phase !== 'survey';
+  ctx.save(); ctx.globalAlpha = previewMode ? 0.06 : 0.10; ctx.beginPath();
+  for(let px=0;px<=W;px+=4){const ti=si+Math.floor(px/4);if(ti<0||ti>=terrain.length)continue;const ry=terrain[ti]*H;px===0?ctx.moveTo(px,ry-zs-20):ctx.lineTo(px,ry-zs-20);}
+  for(let px=W;px>=0;px-=4){const ti=si+Math.floor(px/4);if(ti<0||ti>=terrain.length)continue;ctx.lineTo(px,terrain[ti]*H-20);}
+  ctx.closePath();ctx.fillStyle=PINK;ctx.fill();
+  ctx.globalAlpha = previewMode ? 0.2 : 0.3;
+  ctx.setLineDash([8,8]);ctx.strokeStyle=PINK;ctx.lineWidth=1.5;
+  ctx.beginPath();for(let px=0;px<=W;px+=4){const ti=si+Math.floor(px/4);if(ti<0||ti>=terrain.length)continue;px===0?ctx.moveTo(px,terrain[ti]*H-zs-20):ctx.lineTo(px,terrain[ti]*H-zs-20);}ctx.stroke();
+  ctx.beginPath();for(let px=0;px<=W;px+=4){const ti=si+Math.floor(px/4);if(ti<0||ti>=terrain.length)continue;px===0?ctx.moveTo(px,terrain[ti]*H-20):ctx.lineTo(px,terrain[ti]*H-20);}ctx.stroke();
+  ctx.setLineDash([]);
+  // "TARGET ZONE" label during descent preview
+  if (previewMode) {
+    const midTi = si + Math.floor(W * 0.6 / 4);
+    if (midTi >= 0 && midTi < terrain.length) {
+      const midReefY = terrain[midTi] * H;
+      const zoneMidY = midReefY - zs/2 - 20;
+      ctx.globalAlpha = 0.8;
+      ctx.fillStyle = PINK;
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('◄ TARGET ALTITUDE ►', W * 0.6, zoneMidY + 4);
+      ctx.textAlign = 'left';
+    }
+  }
+  ctx.restore();
+}
+
+// ============================================================
+// HUD
+// ============================================================
+
+function drawHUD(g) {
+  const W=canvas.width,H=canvas.height;
+
+  // === TOP: LARGE FACT BANNER ===
+  if (g.factTimer > 0 && g.currentFact) {
+    const fadeIn = Math.min(1, g.factTimer < 0.4 ? g.factTimer * 2.5 : 1);
+    const fadeOut = g.factTimer > 3.5 ? 1 : Math.min(1, g.factTimer * 2);
+    const a = Math.min(fadeIn, fadeOut);
+    ctx.save(); ctx.globalAlpha = a * 0.96;
+    const fw = W - 24, fh = 58;
+    const fx = 12, fy = 12;
+    ctx.fillStyle = 'rgba(0, 30, 60, 0.92)';
+    ctx.beginPath(); ctx.roundRect(fx, fy, fw, fh, 12); ctx.fill();
+    ctx.strokeStyle = '#00d4ff'; ctx.lineWidth = 2; ctx.stroke();
+    // Label
+    ctx.fillStyle = '#00d4ff'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText('💡 DID YOU KNOW?', fx + 18, fy + 18);
+    // Fact text — larger, readable
+    ctx.fillStyle = '#e8f4ff'; ctx.font = 'bold 16px sans-serif';
+    wrapTextLeft(ctx, g.currentFact, fx + 18, fy + 40, fw - 36, 18);
+    ctx.textAlign = 'left'; ctx.restore();
+  }
+
+  const liveS = computeScore(g);
+  const padX = 18;
+  const labelFont = 'bold 11px sans-serif';
+
+  // Reveal helper — returns alpha for fade-in
+  const HR = g.hudReveal || {};
+  const HP = g.hudRevealPulse || {};
+  function revealAlpha(key) {
+    if (!HR[key]) return 0;
+    const p = HP[key];
+    if (p === undefined || p >= 1) return 1; // fully visible during missions
+    return Math.max(0, Math.min(1, p * 2));
+  }
+  function revealGlow(key) {
+    const p = HP[key];
+    if (p === undefined || p >= 1) return 0;
+    return p < 0.9 ? Math.max(0, 1 - p) * 20 : 0;
+  }
+
+  // === TOP STRIP — score (right) + vertical BATTERY panel on left edge ===
+  const topStripH = 44;
+  // LEFT EDGE — BATTERIES (vertical, large, important) — guaranteed in-frame
+  if (HR.battery) {
+  ctx.save();
+  ctx.globalAlpha = revealAlpha('battery');
+  const battPanelX = 14;
+  const battPanelW = 64;
+  // Reserve: 70px top bar, 110px bottom HUD. Fit panel inside with safety margin.
+  const availableH = H - 70 - 110 - 20;
+  const battPanelH = Math.max(180, Math.min(260, availableH));
+  const battPanelY = 80;
+  // Panel
+  const bGlow = revealGlow('battery');
+  ctx.fillStyle = 'rgba(5,10,22,0.85)';
+  if (bGlow > 0) { ctx.shadowColor = '#ff2244'; ctx.shadowBlur = bGlow; }
+  ctx.beginPath(); ctx.roundRect(battPanelX, battPanelY, battPanelW, battPanelH, 12); ctx.fill();
+  ctx.strokeStyle = '#E10074'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.roundRect(battPanelX, battPanelY, battPanelW, battPanelH, 12); ctx.stroke();
+  ctx.shadowBlur = 0;
+  // Label at top
+  ctx.fillStyle = '#E10074'; ctx.font = 'bold 12px Courier New,monospace'; ctx.textAlign = 'center';
+  ctx.fillText('⚡ LIFE', battPanelX + battPanelW/2, battPanelY + 18);
+  // 3 battery cells stacked VERTICALLY
+  const cellX = battPanelX + 12;
+  const cellW = battPanelW - 24;
+  const cellH = 48;
+  const cellGap = 10;
+  const firstCellY = battPanelY + 30;
+  for (let i = 0; i < 3; i++) {
+    const cy = firstCellY + i * (cellH + cellGap);
+    // Draw top-to-bottom so battery 0 is at top (feels like full stack with missing ones at bottom)
+    const alive = (2 - i) < g.lives; // batteries drain from bottom up
+    if (alive) {
+      const col = g.lives === 1 ? '#ff4444' : '#00ff88';
+      ctx.fillStyle = col;
+      ctx.shadowColor = col; ctx.shadowBlur = 10;
+      ctx.beginPath(); ctx.roundRect(cellX, cy, cellW, cellH, 6); ctx.fill();
+      ctx.shadowBlur = 0;
+      // Inner highlight
+      ctx.fillStyle = 'rgba(255,255,255,0.3)';
+      ctx.fillRect(cellX + 4, cy + 3, cellW - 8, 8);
+      // Bolt icon inside
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 24px sans-serif';
+      ctx.fillText('⚡', cellX + cellW/2, cy + cellH/2 + 9);
+      // Terminal nub on right
+      ctx.fillStyle = col;
+      ctx.fillRect(cellX + cellW, cy + cellH/2 - 7, 4, 14);
+    } else {
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(cellX, cy, cellW, cellH, 6); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(cellX + cellW, cy + cellH/2 - 7, 4, 14);
+    }
+  }
+  // Count at bottom
+  ctx.fillStyle = g.lives === 1 ? '#ff4444' : '#00ff88';
+  ctx.font = 'bold 18px Courier New,monospace';
+  ctx.fillText(g.lives + ' / 3', battPanelX + battPanelW/2, battPanelY + battPanelH - 10);
+  ctx.textAlign = 'left';
+  ctx.restore();
+  } // end vertical battery gate
+
+  // (old horizontal battery block follows — keep inside outer gate that was already closed)
+  if (false) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(5,10,22,0.75)';
+  ctx.beginPath(); ctx.roundRect(10, 10, 170, topStripH, 10); ctx.fill();
+  ctx.strokeStyle = 'rgba(225,0,116,0.4)'; ctx.lineWidth = 1.5;
+  ctx.fillStyle = '#9db5ca'; ctx.font = labelFont; ctx.textAlign = 'left';
+  ctx.fillText('BATTERY', 22, 24);
+  const battCellW = 30, battCellH = 16, battGap = 5;
+  for (let i = 0; i < 3; i++) {
+    const bx = 22 + i * (battCellW + battGap);
+    const by = 30;
+    if (i < g.lives) {
+      const col = g.lives === 1 ? '#ff4444' : '#00ff88';
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.roundRect(bx, by, battCellW, battCellH, 3); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.fillRect(bx + 2, by + 1, battCellW - 4, 5);
+      ctx.fillStyle = col;
+      ctx.fillRect(bx + battCellW, by + 4, 3, 8);
+    } else {
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.roundRect(bx, by, battCellW, battCellH, 3); ctx.stroke();
+    }
+  }
+  ctx.restore();
+  } // end battery reveal gate
+
+  // RIGHT — SCORE (big, prominent) — only if revealed
+  if (HR.score) {
+  ctx.save();
+  ctx.globalAlpha = revealAlpha('score');
+  ctx.fillStyle = 'rgba(5,10,22,0.75)';
+  ctx.beginPath(); ctx.roundRect(W - 230, 10, 220, topStripH, 10); ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 209, 102, 0.45)'; ctx.lineWidth = 1.5;
+  const sGlow = revealGlow('score');
+  if (sGlow > 0) { ctx.shadowColor = '#ffd166'; ctx.shadowBlur = sGlow; }
+  ctx.beginPath(); ctx.roundRect(W - 230, 10, 220, topStripH, 10); ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#9db5ca'; ctx.font = labelFont; ctx.textAlign = 'right';
+  ctx.fillText('SCORE', W - 20, 24);
+  ctx.fillStyle = '#ffd166';
+  ctx.font = 'bold 26px Courier New,monospace';
+  ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 12;
+  ctx.fillText(liveS.total.toLocaleString(), W - 20, 48);
+  ctx.shadowBlur = 0;
+  ctx.textAlign = 'left';
+  ctx.restore();
+  } // end score reveal gate
+
+  // Mission label — thin text below the battery box
+  if (g.mission) {
+    ctx.fillStyle = 'rgba(225,0,116,0.85)';
+    ctx.font = 'bold 11px Courier New,monospace';
+    ctx.fillText(g.mission.label, 20, 68);
+  }
+
+  // === BOTTOM HUD — centered on big speedometer ===
+  const hudH = 110;
+  const hudY = H - hudH;
+  ctx.fillStyle = 'rgba(5, 10, 22, 0.92)';
+  ctx.fillRect(0, hudY, W, hudH);
+  ctx.fillStyle = PINK;
+  ctx.fillRect(0, hudY, W, 3);
+  ctx.shadowColor = PINK; ctx.shadowBlur = 12;
+  ctx.fillRect(0, hudY, W, 1); ctx.shadowBlur = 0;
+
+  // TIME — lives in TOP CENTER once the mission starts (reveal-gated)
+  if (HR.timer) {
+  const tLeft = Math.max(0, g.missionDuration - g.missionTime);
+  const clockStarted = g.crossedStart || g.phase === 'ascend';
+  const tCenterX = W / 2;
+  const tBoxW = clockStarted ? 180 : 220;
+  const tBoxH = 60;
+  ctx.save();
+  ctx.globalAlpha = revealAlpha('timer');
+  ctx.fillStyle = 'rgba(5,10,22,0.88)';
+  ctx.beginPath(); ctx.roundRect(tCenterX - tBoxW/2, 10, tBoxW, tBoxH, 12); ctx.fill();
+  const tBorder = !clockStarted ? 'rgba(0, 212, 255, 0.4)' : (tLeft < 8 ? '#ff2244' : '#00d4ff');
+  ctx.strokeStyle = tBorder;
+  ctx.lineWidth = clockStarted && tLeft < 8 ? 3 : 2;
+  if (clockStarted && tLeft < 8) { ctx.shadowColor = '#ff2244'; ctx.shadowBlur = 18; }
+  ctx.beginPath(); ctx.roundRect(tCenterX - tBoxW/2, 10, tBoxW, tBoxH, 12); ctx.stroke();
+  ctx.shadowBlur = 0;
+  // Label
+  ctx.fillStyle = '#9db5ca'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('TIME', tCenterX, 26);
+  if (!clockStarted) {
+    ctx.fillStyle = 'rgba(0, 212, 255, 0.7)';
+    ctx.font = 'bold 28px Courier New,monospace';
+    ctx.fillText(g.missionDuration + 's', tCenterX, 54);
+    ctx.fillStyle = '#ffd166'; ctx.font = 'bold 10px sans-serif';
+    ctx.fillText('CLOCK STARTS AT GATE', tCenterX, 68);
+  } else {
+    ctx.fillStyle = tLeft < 8 ? '#ff4444' : '#00d4ff';
+    ctx.font = 'bold 34px Courier New,monospace';
+    ctx.fillText(Math.ceil(tLeft) + 's', tCenterX, 58);
+    // Thin progress bar below
+    const tProgress = Math.min(1, g.missionTime / g.missionDuration);
+    const pbW = tBoxW - 24, pbH = 4, pbX = tCenterX - pbW/2, pbY = 64;
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillRect(pbX, pbY, pbW, pbH);
+    ctx.fillStyle = tLeft < 8 ? '#ff4444' : '#00d4ff';
+    ctx.fillRect(pbX, pbY, pbW * tProgress, pbH);
+  }
+  ctx.textAlign = 'left';
+  ctx.restore();
+  } // end timer reveal gate
+
+  // FILM + MISSION % stacked on the right
+  const cov = g.surveyTime > 0 ? g.inZoneTime / g.surveyTime : 0;
+  let missionPct = 0;
+  if (g.phase === 'survey') {
+    const rovWX = g.scrollX + g.rovX;
+    missionPct = Math.max(0, Math.min(1, (rovWX - g.surveyStartX) / (g.surveyEndX - g.surveyStartX))) * 0.85;
+  } else if (g.phase === 'ascend') missionPct = 0.85 + (1 - g.rovY / (H * 0.5)) * 0.15;
+  missionPct = Math.max(0, Math.min(1, missionPct));
+
+  const rightX = W - 180;
+  ctx.textAlign = 'left';
+  if (HR.mission) {
+  ctx.save(); ctx.globalAlpha = revealAlpha('mission');
+  ctx.fillStyle = '#9db5ca'; ctx.font = labelFont;
+  ctx.fillText('MISSION', rightX, hudY + 20);
+  const mBarY = hudY + 26, mBarW = 160, mBarH = 12;
+  ctx.fillStyle = 'rgba(255,255,255,0.1)';
+  ctx.beginPath(); ctx.roundRect(rightX, mBarY, mBarW, mBarH, 4); ctx.fill();
+  ctx.fillStyle = '#b5179e';
+  ctx.beginPath(); ctx.roundRect(rightX, mBarY, mBarW * missionPct, mBarH, 4); ctx.fill();
+  const mGlow = revealGlow('mission');
+  if (mGlow > 0) { ctx.shadowColor = '#b5179e'; ctx.shadowBlur = mGlow; }
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.roundRect(rightX, mBarY, mBarW, mBarH, 4); ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 13px Courier New,monospace';
+  ctx.fillText(Math.round(missionPct * 100) + '%', rightX + mBarW + 6, mBarY + 10);
+  ctx.restore();
+  }
+
+  if (HR.film) {
+  ctx.save(); ctx.globalAlpha = revealAlpha('film');
+  ctx.fillStyle = '#9db5ca'; ctx.font = labelFont;
+  ctx.fillText('FILM', rightX, hudY + 62);
+  const fBarY = hudY + 68, fBarW = 160, fBarH = 12;
+  ctx.fillStyle = 'rgba(255,255,255,0.1)';
+  ctx.beginPath(); ctx.roundRect(rightX, fBarY, fBarW, fBarH, 4); ctx.fill();
+  ctx.fillStyle = cov > 0.6 ? '#00ff88' : cov > 0.3 ? '#ffd166' : '#ff6b6b';
+  ctx.beginPath(); ctx.roundRect(rightX, fBarY, fBarW * Math.min(1, cov), fBarH, 4); ctx.fill();
+  const fGlow = revealGlow('film');
+  if (fGlow > 0) { ctx.shadowColor = '#00ff88'; ctx.shadowBlur = fGlow; }
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.roundRect(rightX, fBarY, fBarW, fBarH, 4); ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 13px Courier New,monospace';
+  ctx.fillText(Math.round(cov * 100) + '%', rightX + fBarW + 6, fBarY + 10);
+  ctx.restore();
+  }
+
+  // === SPEEDOMETER — BIG, BOTTOM-CENTER, the hero (reveal-gated) ===
+  if (HR.speedometer) {
+  ctx.save(); ctx.globalAlpha = revealAlpha('speedometer');
+  const spTotalW = Math.min(620, W - 400);
+  const spBarX = (W - spTotalW) / 2;
+  const spBarH = 38; // THICC
+  const spBarY = hudY + 40;
+  const spGlow = revealGlow('speedometer');
+  // Label above, centered
+  ctx.fillStyle = '#9db5ca'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('SPEED', spBarX + spTotalW / 2, hudY + 20);
+  // Bar background
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.beginPath(); ctx.roundRect(spBarX, spBarY, spTotalW, spBarH, 8); ctx.fill();
+  // Sweet-spot band
+  const sweetStart = spBarX + spTotalW * (0.7 / SPEEDOMETER_MAX);
+  const sweetEnd = spBarX + spTotalW * (CAMERA_SPEED_LIMIT / SPEEDOMETER_MAX);
+  ctx.fillStyle = 'rgba(0, 255, 136, 0.2)';
+  ctx.fillRect(sweetStart, spBarY, sweetEnd - sweetStart, spBarH);
+  // DANGER ZONE
+  const tClock = Date.now() * 0.008;
+  const dangerPulse = 0.3 + Math.sin(tClock) * 0.12;
+  ctx.fillStyle = `rgba(255, 40, 60, ${dangerPulse})`;
+  ctx.fillRect(sweetEnd, spBarY, (spBarX + spTotalW) - sweetEnd, spBarH);
+  // Diagonal stripes in danger zone
+  ctx.save();
+  ctx.beginPath(); ctx.rect(sweetEnd, spBarY, (spBarX + spTotalW) - sweetEnd, spBarH); ctx.clip();
+  ctx.strokeStyle = 'rgba(255, 200, 80, 0.55)'; ctx.lineWidth = 2.5;
+  for (let sx = sweetEnd - 20 + (tClock * 4) % 12; sx < spBarX + spTotalW + 20; sx += 12) {
+    ctx.beginPath(); ctx.moveTo(sx, spBarY - 6); ctx.lineTo(sx + 12, spBarY + spBarH + 6); ctx.stroke();
+  }
+  ctx.restore();
+  // Fill
+  const sPct = Math.max(0, Math.min(1, g.speed / SPEEDOMETER_MAX));
+  const tooSlowNow = g.speed < 0.8 && g.speed > 0.05;
+  const sCol = g.tooFast ? '#ff4444' : tooSlowNow ? '#ffa852' : (sPct > 0.55 ? '#ffd166' : '#00ff88');
+  ctx.fillStyle = sCol;
+  if (g.tooFast) { ctx.shadowColor = '#ff2244'; ctx.shadowBlur = 22; }
+  ctx.beginPath(); ctx.roundRect(spBarX, spBarY, spTotalW * sPct, spBarH, 8); ctx.fill();
+  ctx.shadowBlur = 0;
+  // Ticks
+  const slowX = spBarX + spTotalW * (0.7 / SPEEDOMETER_MAX);
+  ctx.strokeStyle = '#ffa852'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(slowX, spBarY - 4); ctx.lineTo(slowX, spBarY + spBarH + 4); ctx.stroke();
+  const limitX = spBarX + spTotalW * (CAMERA_SPEED_LIMIT / SPEEDOMETER_MAX);
+  ctx.strokeStyle = '#ff4444'; ctx.lineWidth = 5;
+  ctx.shadowColor = '#ff2244'; ctx.shadowBlur = 14;
+  ctx.beginPath(); ctx.moveTo(limitX, spBarY - 4); ctx.lineTo(limitX, spBarY + spBarH + 4); ctx.stroke();
+  ctx.shadowBlur = 0;
+  // Border
+  ctx.strokeStyle = g.tooFast ? '#ff2244' : 'rgba(255,255,255,0.4)';
+  ctx.lineWidth = g.tooFast ? 4 : 2;
+  ctx.beginPath(); ctx.roundRect(spBarX, spBarY, spTotalW, spBarH, 8); ctx.stroke();
+  // Labels under bar
+  ctx.fillStyle = '#ffa852'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('SLOW', slowX, spBarY + spBarH + 16);
+  ctx.fillStyle = '#ff4444'; ctx.font = 'bold 13px sans-serif';
+  ctx.fillText('⚠ TOO FAST ⚠', limitX + 40, spBarY + spBarH + 17);
+  // Big numeric knots readout — CENTER of bar
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 22px Courier New,monospace';
+  ctx.shadowColor = '#000'; ctx.shadowBlur = 6;
+  ctx.fillText(g.speed.toFixed(1) + ' kn', spBarX + spTotalW / 2, spBarY + 26);
+  ctx.shadowBlur = 0;
+  ctx.textAlign = 'left';
+  ctx.restore();
+  } // end speedometer reveal gate
+
+  // === BIG TOO-FAST BANNER (center screen, impossible to miss) ===
+  if (g.tooFast && (g.phase === 'descend' || g.phase === 'survey')) {
+    const blink = Math.floor(Date.now() * 0.007) % 2;
+    const bbw = 420, bbh = 68;
+    const bbx = (W - bbw) / 2, bby = H * 0.22;
+    ctx.save();
+    ctx.fillStyle = blink ? 'rgba(255, 40, 60, 0.95)' : 'rgba(120, 20, 30, 0.95)';
+    ctx.beginPath(); ctx.roundRect(bbx, bby, bbw, bbh, 10); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+    ctx.shadowColor = '#ff2244'; ctx.shadowBlur = 22;
+    ctx.beginPath(); ctx.roundRect(bbx, bby, bbw, bbh, 10); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 26px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('🚫 CAMERA OFF — TOO FAST', W / 2, bby + 32);
+    ctx.fillStyle = '#ffe8ee'; ctx.font = 'bold 14px sans-serif';
+    ctx.fillText('SLOW DOWN — ease off the right trigger', W / 2, bby + 54);
+    ctx.textAlign = 'left';
+    ctx.restore();
+  }
+
+  // === PHASE STATUS BAR (thin, above HUD) ===
+  const statusY = hudY - 30;
+  if (g.phase === 'survey') {
+    let txt, col;
+    const tooSlow = g.speed < 0.7;
+    if (g.tooFast) { txt = '⚠ TOO FAST — CAMERA OFF'; col = '#ff4444'; }
+    else if (tooSlow) { txt = '🐢 TOO SLOW — HIT THE GAS!'; col = '#ffa852'; }
+    else if (g.inZone) { txt = '🎥 FILMING — ON TARGET'; col = '#00ff88'; }
+    else { txt = '⚡ ADJUST ALTITUDE'; col = '#ffa852'; }
+    const bw = 260, bh = 22;
+    ctx.fillStyle = 'rgba(5,15,30,0.75)';
+    ctx.beginPath(); ctx.roundRect(W/2 - bw/2, statusY, bw, bh, 11); ctx.fill();
+    ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(W/2 - bw/2, statusY, bw, bh, 11); ctx.stroke();
+    ctx.fillStyle = col; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(txt, W/2, statusY + 15);
+    ctx.textAlign = 'left';
+  } else if (g.phase === 'descend' || g.phase === 'ascend') {
+    const pLabel = { descend: '⬇  DESCENDING', ascend: '⬆  ASCENDING' }[g.phase];
+    ctx.fillStyle = 'rgba(5,15,30,0.7)';
+    ctx.beginPath(); ctx.roundRect(W/2 - 90, statusY, 180, 22, 11); ctx.fill();
+    ctx.strokeStyle = '#00d4ff'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(W/2 - 90, statusY, 180, 22, 11); ctx.stroke();
+    ctx.fillStyle = '#00d4ff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(pLabel, W/2, statusY + 15);
+    ctx.textAlign = 'left';
+  }
+
+  // Camera flash (full-screen pulse)
+  if (g.flashTimer > 0) {
+    ctx.save(); ctx.globalAlpha = g.flashTimer * 0.10;
+    ctx.fillStyle = '#00ff88'; ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+  // Pickup popup (big animated text)
+  if (g.pickupPopup && g.pickupPopup.timer > 0) {
+    const pp = g.pickupPopup;
+    const progress = 1 - (pp.timer / 2.0);
+    const yOff = progress * 40;
+    const a = pp.timer > 1.2 ? 1 : pp.timer / 1.2;
+    const scale = 1 + (1 - Math.min(1, progress * 3)) * 0.4;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(W/2, H/2 - 40 - yOff);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = pp.color;
+    ctx.font = 'bold 30px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.shadowColor = pp.color;
+    ctx.shadowBlur = 20;
+    ctx.fillText(pp.text, 0, 0);
+    ctx.shadowBlur = 0;
+    ctx.textAlign = 'left';
+    ctx.restore();
+  }
+  // Hit-border flash
+  if (g.hitTimer > 0.3) {
+    ctx.save(); ctx.globalAlpha = (g.hitTimer - 0.3) * 0.5;
+    ctx.strokeStyle = '#ff4444'; ctx.lineWidth = 6;
+    ctx.strokeRect(0, 0, W, H);
+    ctx.restore();
+  }
+}
+
+// Big "MISSION N OF 2" intro popup at the start of each mission
+function drawMissionIntro(g) {
+  const W = canvas.width, H = canvas.height;
+  const info = g.missionIntro;
+  const p = info.timer / info.maxTime;
+  // Animated slide-in (first 0.3s) and fade-out (last 0.5s)
+  const phase = info.maxTime - info.timer;
+  const slideIn = Math.min(1, phase / 0.3);
+  const fadeOut = p > 0.15 ? 1 : (p / 0.15);
+  const alpha = Math.min(slideIn, fadeOut);
+  const slide = (1 - slideIn) * -40;
+
+  const missions = MISSIONS;
+  const m = missions[info.missionIdx] || missions[0];
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  // Big banner
+  const bw = 560, bh = 150;
+  const bx = (W - bw) / 2 + slide, by = H * 0.3;
+  ctx.fillStyle = 'rgba(5, 15, 30, 0.95)';
+  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 16); ctx.fill();
+  ctx.strokeStyle = '#E10074'; ctx.lineWidth = 3;
+  ctx.shadowColor = '#E10074'; ctx.shadowBlur = 28;
+  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 16); ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Header
+  ctx.fillStyle = '#ffd166';
+  ctx.font = 'bold 14px Courier New,monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(`MISSION ${info.missionIdx + 1} OF ${missions.length}`, W / 2 + slide, by + 30);
+
+  // Site label (big)
+  ctx.fillStyle = '#E10074';
+  ctx.font = 'bold 34px sans-serif';
+  ctx.fillText(m.label, W / 2 + slide, by + 68);
+
+  // Subtitle
+  ctx.fillStyle = '#00d4ff';
+  ctx.font = 'bold 16px sans-serif';
+  ctx.fillText(m.siteName + '  //  ' + m.duration + 's  //  3 BATTERIES', W / 2 + slide, by + 100);
+
+  // High-score note
+  ctx.fillStyle = info.missionIdx === 0 ? '#9db5ca' : '#ffd166';
+  ctx.font = 'bold 13px sans-serif';
+  ctx.fillText(info.missionIdx === 0 ? 'WARM-UP · score carries to Mission 2' : '⚠ THIS COUNTS FOR THE HIGH SCORE', W / 2 + slide, by + 128);
+
+  ctx.textAlign = 'left';
+  ctx.restore();
+}
+
+// Helper shown when the player is close to the START or FINISH gate but not in zone
+function drawGateApproachHint(g) {
+  const W = canvas.width, H = canvas.height;
+  const rovWX = g.scrollX + g.rovX;
+  const gateX = !g.crossedStart ? g.surveyStartX : g.surveyEndX;
+  const dist = gateX - rovWX;
+  // Only show when within ~500px of the gate and not yet crossed
+  if (dist > 500 || dist < -50) return;
+
+  const ti = Math.floor(gateX / 4);
+  const reefY = (g.terrain && ti >= 0 && ti < g.terrain.length) ? g.terrain[ti] * H : H * 0.75;
+  const len = Math.max(1, g.surveyEndX - g.surveyStartX);
+  const progress = Math.max(0, Math.min(1, (gateX - g.surveyStartX) / len));
+  const zs = ZONE_SIZE_START + (ZONE_SIZE_END - ZONE_SIZE_START) * progress;
+  const zoneTop = reefY - zs - 20, zoneBot = reefY - 20;
+  const inZoneAtGate = g.rovY >= zoneTop && g.rovY <= zoneBot;
+  if (inZoneAtGate) return; // they're already aligned; don't nag
+
+  // Direction: do they need to rise or dive?
+  const needDive = g.rovY < zoneTop;
+  const t = Date.now() * 0.003;
+  const pulse = 0.75 + Math.sin(t * 4) * 0.25;
+
+  const isStart = !g.crossedStart;
+  const gateLabel = isStart ? 'START GATE' : 'FINISH GATE';
+
+  // Popup box top-center
+  ctx.save();
+  ctx.globalAlpha = pulse;
+  const bw = 340, bh = 62;
+  const bx = (W - bw) / 2, by = 78;
+  ctx.fillStyle = 'rgba(5, 15, 30, 0.95)';
+  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 10); ctx.fill();
+  ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3;
+  ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 18;
+  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 10); ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#ffd166';
+  ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(`⚠  ${gateLabel} AHEAD — DIVE INTO PINK ZONE`, W / 2, by + 24);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif';
+  if (needDive) ctx.fillText('🅱️ Press B (or stick DOWN) to dive', W / 2, by + 46);
+  else ctx.fillText('🅨 Press Y (or stick UP) to rise', W / 2, by + 46);
+  ctx.textAlign = 'left';
+  ctx.restore();
+}
+
+function drawTutorialOverlay() {
+  const W = canvas.width, H = canvas.height;
+  const t = Date.now() * 0.003;
+  const pulse = 0.85 + Math.sin(t * 2) * 0.15;
+  ctx.save();
+  const bw = 440, bh = 130;
+  const bx = W/2 - bw/2, by = H/2 - bh/2 - 30;
+  ctx.globalAlpha = pulse;
+  ctx.fillStyle = 'rgba(5, 15, 30, 0.92)';
+  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 12); ctx.fill();
+  ctx.strokeStyle = '#E10074'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 12); ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#E10074'; ctx.font = 'bold 18px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('MISSION BRIEFING', W/2, by + 24);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 15px sans-serif';
+  ctx.fillText('Keep an eye on your SPEED and ALTITUDE!', W/2, by + 52);
+  ctx.fillStyle = '#ff6b6b'; ctx.font = 'bold 14px sans-serif';
+  ctx.fillText('⚠ AVOID CORALS, SHARKS, AND DIVERS ⚠', W/2, by + 78);
+  ctx.fillStyle = '#ffd166'; ctx.font = 'bold 13px sans-serif';
+  ctx.fillText('Press 🅱️ B to DIVE · 🅨 Y to RISE · RT for THRUST', W/2, by + 104);
+  ctx.textAlign = 'left';
+  ctx.restore();
+}
+
+function drawPrompt(text, sub) {
+  const W=canvas.width,H=canvas.height,t=Date.now()*0.003,pulse=0.7+Math.sin(t*2)*0.3;
+  ctx.save();ctx.globalAlpha=pulse;
+  ctx.fillStyle='rgba(225,0,116,0.12)';ctx.beginPath();ctx.roundRect(W/2-170,H/2-32,340,64,12);ctx.fill();
+  ctx.strokeStyle=PINK;ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(W/2-170,H/2-32,340,64,12);ctx.stroke();
+  ctx.globalAlpha=1;ctx.fillStyle='#fff';ctx.font='bold 18px sans-serif';ctx.textAlign='center';ctx.fillText(text,W/2,H/2-3);
+  if(sub){ctx.fillStyle='#7ec8e3';ctx.font='12px sans-serif';ctx.fillText(sub,W/2,H/2+18);}
+  ctx.textAlign='left';ctx.restore();
+}
+
+function wrapText(ctx,text,x,y,maxW,lh){const words=text.split(' ');let line='';for(let n=0;n<words.length;n++){const test=line+words[n]+' ';if(ctx.measureText(test).width>maxW&&n>0){ctx.fillText(line.trim(),x,y);line=words[n]+' ';y+=lh;}else line=test;}ctx.fillText(line.trim(),x,y);}
+function wrapTextLeft(ctx,text,x,y,maxW,lh){const words=text.split(' ');let line='';for(let n=0;n<words.length;n++){const test=line+words[n]+' ';if(ctx.measureText(test).width>maxW&&n>0){ctx.fillText(line.trim(),x,y);line=words[n]+' ';y+=lh;}else line=test;}ctx.fillText(line.trim(),x,y);}
+
+// ============================================================
+// CELEBRATION
+// ============================================================
+
+let celebP = [];
+function spawnCeleb() { celebP=[]; for(let i=0;i<100;i++) celebP.push({x:canvas.width/2+(Math.random()-0.5)*120,y:canvas.height/2,vx:(Math.random()-0.5)*14,vy:-4-Math.random()*10,size:3+Math.random()*6,color:['#E10074','#ffd166','#00ff88','#00d4ff','#ff6b6b','#b5179e','#ffd700'][Math.floor(Math.random()*7)],life:1}); }
+function drawCeleb(dt) { celebP.forEach(p=>{p.x+=p.vx*dt*60;p.y+=p.vy*dt*60;p.vy+=4*dt*60*0.016;p.life-=dt*0.4;if(p.life>0){ctx.save();ctx.globalAlpha=p.life;ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();ctx.restore();}}); celebP=celebP.filter(p=>p.life>0); }
+
+// Collision burst — red/orange shards outward from impact point
+let hitP = [];
+function spawnCollisionBurst(x, y) {
+  for (let i = 0; i < 40; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 3 + Math.random() * 9;
+    hitP.push({
+      x: x + (Math.random()-0.5)*10, y: y + (Math.random()-0.5)*10,
+      vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 2,
+      size: 2 + Math.random() * 4,
+      color: ['#ff4444','#ff8844','#ffd166','#ffffff'][Math.floor(Math.random()*4)],
+      life: 1,
+    });
+  }
+}
+function drawHitBurst(dt) {
+  hitP.forEach(p => {
+    p.x += p.vx * dt * 60; p.y += p.vy * dt * 60;
+    p.vy += 3 * dt * 60 * 0.016;
+    p.life -= dt * 1.5;
+    if (p.life > 0) {
+      ctx.save();
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI*2); ctx.fill();
+      ctx.restore();
+    }
+  });
+  hitP = hitP.filter(p => p.life > 0);
+}
+
+// ============================================================
+// GAME LOGIC
+// ============================================================
+
+const ZONE_SIZE_START = 125; // wide at start of survey (easy)
+const ZONE_SIZE_END = 78;    // narrow but still reasonable at end
+
+// Two-mission campaign: first is a trial, second counts for the high score
+const MISSIONS = [
+  { // Mission 1 — shallow trial
+    id: 1,
+    label: 'SITE 1 · SHALLOW REEF',
+    duration: 50,
+    surveyLen: 7500,
+    darkness: 0,
+    siteName: 'Tektite Reef',
+  },
+  { // Mission 2 — deep dive
+    id: 2,
+    label: 'SITE 2 · DEEP DIVE',
+    duration: 65,
+    surveyLen: 11500,
+    darkness: 0.55,
+    siteName: 'Grammanik Bank',
+  },
+];
+const DEFAULT_SPEED = 0;
+const MIN_SPEED = 0;
+const MAX_SPEED = 9.0;          // attainable ceiling (25% lower)
+const SPEEDOMETER_MAX = 9.0;    // bar display ceiling (equal → bar fills fully at max)
+const CAMERA_SPEED_LIMIT = 6.75; // TOO FAST threshold still at 75% of the bar
+const OPTIMAL_MIN_SPEED = 1.5;  // for "reasonable speed" tilt boost
+const OPTIMAL_MAX_SPEED = 4.5;
+
+function zoneSizeAt(g) {
+  if (!g || g.phase !== 'survey') return ZONE_SIZE_START;
+  const len = Math.max(1, g.surveyEndX - g.surveyStartX);
+  const rovWX = g.scrollX + g.rovX;
+  const progress = Math.max(0, Math.min(1, (rovWX - g.surveyStartX) / len));
+  return ZONE_SIZE_START + (ZONE_SIZE_END - ZONE_SIZE_START) * progress;
+}
+
+// Unified speed handling — stick AND triggers both drive speed
+function updateSpeed(g, dt) {
+  const sAxis = inputState.speedAxis || 0;
+  const kAxis = inputState.faster ? 1 : (inputState.slower ? -1 : 0);
+  // Use whichever input is stronger (stick OR keyboard)
+  const input = Math.abs(sAxis) > Math.abs(kAxis) ? sAxis : kAxis;
+
+  // Stick/keyboard contributes base target (up to 85% of max)
+  let target = input > 0.05 ? input * MAX_SPEED * 0.85 : 0;
+  // RT adds throttle on top. Lets player drive with triggers alone.
+  target += (inputState.boost || 0) * MAX_SPEED * PHY.boostBoost;
+
+  g.targetSpeed = Math.max(0, Math.min(MAX_SPEED, target));
+
+  // Asymmetric lerp: quick to accelerate, slower to decelerate (momentum feel)
+  if (g.targetSpeed > g.speed) {
+    g.speed += (g.targetSpeed - g.speed) * PHY.accelLerp * dt;
+  } else {
+    g.speed += (g.targetSpeed - g.speed) * PHY.decelLerp * dt;
+  }
+
+  // LT brake — subtract directly from speed
+  if ((inputState.brake || 0) > 0.05) {
+    g.speed = Math.max(0, g.speed - inputState.brake * PHY.brakeRate * dt);
+  }
+
+  if (g.speed < 0.02 && g.targetSpeed < 0.02) g.speed = 0;
+  g.scrollX += g.speed * dt * 60;
+}
+
+function initGame(phase, missionIdx, baselineScore) {
+  const W=canvas.width,H=canvas.height;
+  missionIdx = missionIdx || 0;
+  const mission = MISSIONS[missionIdx];
+  const surveyLen = mission.surveyLen;
+  const totalLen=800+surveyLen+800;
+  const terrain=generateTerrain(totalLen);
+  const decoCorals=generateDecoCorals(terrain,H);
+  // Generous runway between spawn and the START gate — gives player time to dive into the zone
+  const surveyStartX=900, surveyEndX=surveyStartX+surveyLen;
+  const hazards=generateHazards(terrain,H,surveyStartX,surveyEndX);
+  const fish=generateFish(60,totalLen,H);
+  const bubbles=generateBubbles(25,H);
+  const sharks = generateSharks(H, surveyStartX, surveyEndX);
+  const divers = generateDivers(H, surveyStartX, surveyEndX);
+  const batteries = generateBatteryPickups(H, terrain, surveyStartX, surveyEndX);
+
+  return {
+    phase: phase || 'descend', terrain, decoCorals, hazards, fish, bubbles,
+    sharks, divers, batteries,
+    surveyStartX, surveyEndX,
+    scrollX:0, rovX:W*0.22, rovY:H*0.40, rovVelY:0,
+    speed:0, targetSpeed:DEFAULT_SPEED,
+    boatWorldX:W*0.22, endBoatWorldX:surveyEndX+400,
+    lives:3, score:0, imagesCaptured:0,
+    inZone:false, inZoneTime:0, surveyTime:0, missionTime:0, descendTime:0,
+    imageTimer:0, flashTimer:0, hitTimer:0,
+    factTimer:0, currentFact:null, factIdx:0,
+    nextFactTime: 10,
+    promptTimer:0, surveyComplete:false,
+    // Visual tilt + shake
+    targetTilt: 0, displayTilt: 0,
+    shakeTimer: 0, shakeMag: 0,
+    hitBursts: [],
+    // Combo & milestones
+    comboMultiplier: 1, comboTime: 0,
+    crossedStart: false, crossedEnd: false, reachedBoatBonus: false,
+    popups: [],
+    // HUD reveal — default ALL TRUE + fully visible (pulse at 1) for missions.
+    // Demo (intro) overrides to false and pulses up during the tutorial.
+    hudReveal: { battery: true, timer: true, speedometer: true, mission: true, film: true, score: true },
+    hudRevealPulse: { battery: 1, timer: 1, speedometer: 1, mission: 1, film: 1, score: 1 },
+    // Mission config
+    missionIdx, mission,
+    missionDuration: mission.duration,
+    baselineScore: baselineScore || 0,  // score carried over from prior mission
+    // Recovery animation state
+    recoveryT: 0, recoveryDuration: 4,
+  };
+}
+
+// Spawn a floating score popup at a screen position
+function spawnPopup(text, x, y, color) {
+  if (!game) return;
+  game.popups.push({
+    text, x, y,
+    vy: -30, // float up
+    color: color || '#ffd166',
+    life: 1.3,
+    maxLife: 1.3,
+  });
+}
+
+// Called when game first loads — start in intro phase with AUV floating in open water
+function initIntroScene() {
+  game = initGame('intro', 0);
+  celebP = [];
+  // Demo starts with a BLANK HUD — each element is revealed as the tutorial teaches it
+  game.hudReveal = { battery: false, timer: false, speedometer: false, mission: false, film: false, score: false };
+  game.hudRevealPulse = { battery: 0, timer: 0, speedometer: 0, mission: 0, film: 0, score: 0 };
+  // Start the AUV just above the zone so step 1 (gentle down-steer) is achievable
+  const H = canvas.height;
+  game.rovY = H * 0.55; // zone top sits at ~reef-130 ≈ H*0.58, so we start just above it
+}
+
+// Skip the tutorial — jumps straight to Mission 1 deploy
+function skipDemoToMission() {
+  if (!game) return;
+  if (document.getElementById('continue-screen').classList.contains('active')) return;
+  // Only meaningful from main menu / demo page
+  if (!document.getElementById('start-screen').classList.contains('active')) return;
+  deployRobot();
+}
+
+// Called when player clicks DEPLOY — seamless transition from tutorial into Mission 1
+function deployRobot() {
+  if (!game) return;
+  const ss = document.getElementById('start-screen');
+  const coOverlay = document.getElementById('controller-overlay');
+  const dp = document.getElementById('dialog-panel');
+  const carryY = game.rovY;
+  coOverlay.classList.add('fading');
+  if (dp) dp.classList.add('fading');
+  setTimeout(() => {
+    ss.classList.add('fading-out');
+    const H = canvas.height;
+    game = initGame('descend', 0, 0);
+    game.rovY = Math.min(H * 0.88, Math.max(H * 0.08, carryY));
+    game.missionIntro = { timer: 3.5, maxTime: 3.5, missionIdx: 0 };
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    setTimeout(() => {
+      ss.classList.remove('fading-out');
+      ss.classList.remove('demo-minimized');
+      coOverlay.classList.remove('active');
+      coOverlay.classList.remove('fading');
+      if (dp) { dp.classList.remove('active'); dp.classList.remove('fading'); }
+    }, 400);
+  }, 450);
+}
+
+// Transition from Mission 1 to Mission 2 via recovery animation
+function startRecovery(carryScore) {
+  const H = canvas.height;
+  const prevBaseline = game ? game.baselineScore : 0;
+  game = initGame('recovery', 0, prevBaseline + carryScore);
+  game.rovY = H * 0.10;
+  // Hide any overlay screens
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+}
+
+// After recovery animation ends → deploy Mission 2
+function beginMission2() {
+  const H = canvas.height;
+  const flash = document.getElementById('deploy-flash');
+  flash.classList.add('show');
+  setTimeout(() => {
+    const baseline = game.baselineScore;
+    game = initGame('descend', 1, baseline);
+    game.rovY = H * 0.10;
+    game.missionIntro = { timer: 3.5, maxTime: 3.5, missionIdx: 1 };
+  }, 180);
+  setTimeout(() => { flash.classList.remove('show'); }, 500);
+}
+
+// Main menu — go back to intro terminal
+function startGame() {
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  const ss = document.getElementById('start-screen');
+  ss.classList.add('active');
+  ss.classList.remove('fading-out');
+  currentPage = 0;
+  document.querySelectorAll('.intro-page').forEach((p, i) => p.classList.toggle('active', i === 0));
+  document.querySelectorAll('.page-dots').forEach(row => {
+    row.querySelectorAll('.dot').forEach((d, i) => d.classList.toggle('active', i === 0));
+  });
+  initIntroScene();
+  typePage(document.getElementById('page1'));
+}
+
+// Redeploy — skip menu, go straight into a new mission
+function redeployMission() {
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  const H = canvas.height;
+  game = initGame('descend');
+  game.rovY = H * 0.10;
+  celebP = [];
+  hitP = [];
+  // Quick flash for drama
+  const flash = document.getElementById('deploy-flash');
+  flash.classList.add('show');
+  setTimeout(() => flash.classList.remove('show'), 180);
+}
+
+// Interactive demo — player controls the AUV and advances by doing each action
+// Steps: 0 stay in zone, 1 rise above, 2 dive/crash reef, 3 too fast, 4 settle, 5 ready
+const DEMO_STEPS = [
+  { goal: 'inZone', hold: 1.0,
+    title: '1/10',
+    body: 'Steer the AUV with the left stick. (hint: steer down!)',
+    highlight: ['co-stick'], caption: 'LEFT STICK', pos: 'controller',
+    reveals: ['film'] },
+
+  { goal: 'inZone', hold: 0.6,
+    title: '2/10',
+    body: 'Stay in the pink zone to fill the FILM bar.',
+    highlight: [], caption: '', pos: 'film' },
+
+  { goal: 'aboveZone', hold: 0.3,
+    title: '3/10',
+    body: 'Push the left stick UP or press Y to go up.',
+    highlight: ['co-stick','co-y'], caption: 'UP / Y', pos: 'controller' },
+
+  { goal: 'hitReef', hold: 0,
+    title: '4/10',
+    body: 'Push the left stick DOWN or press B to go down.',
+    highlight: ['co-stick','co-b'], caption: 'DOWN / B', pos: 'controller',
+    reveals: ['battery'], decrementBattery: true },
+
+  { goal: 'showScore', hold: 2.0,
+    title: '5/10',
+    body: 'Crashing into the reef costs one of your three batteries.',
+    highlight: [], caption: '', pos: 'battery' },
+
+  { goal: 'tooFast', hold: 0.3,
+    title: '6/10',
+    body: 'Press the right trigger to go faster.',
+    highlight: ['co-rt'], caption: 'RIGHT TRIGGER', pos: 'controller',
+    reveals: ['speedometer'] },
+
+  { goal: 'inZone', hold: 0.6,
+    title: '7/10',
+    body: "But don't go too fast or you will stop filming!",
+    highlight: [], caption: '', pos: 'speedometer',
+    reveals: ['timer', 'mission'] },
+
+  { goal: 'showScore', hold: 2.0,
+    title: '8/10',
+    body: 'Finish before the timer hits zero.',
+    highlight: [], caption: '', pos: 'timer',
+    reveals: ['score'] },
+
+  { goal: 'showScore', hold: 2.5,
+    title: '9/10',
+    body: 'Get a high score by avoiding crashes, finishing fast, and filming as much as you can.',
+    highlight: [], caption: '', pos: 'score' },
+
+  { goal: 'doneA', hold: 0,
+    title: '10/10',
+    body: 'Press A to begin the first dive.',
+    highlight: ['co-a'], caption: 'A BUTTON', pos: 'center' },
+];
+
+function runScriptedDemo(g, dt) {
+  const W = canvas.width, H = canvas.height;
+
+  // Reef with GENTLE sloping contours — flat at start, more wavy later
+  // AUV X position in world (for contour lookup)
+  const rovWX = g.scrollX + g.rovX;
+  const contourIntensity = Math.min(1, Math.max(0, (rovWX - 400) / 1200)); // ramp up after 400px
+  const reefBaseY = H * 0.78;
+  const wave1 = Math.sin(rovWX * 0.01) * 14 * contourIntensity;
+  const wave2 = Math.sin(rovWX * 0.022 + 1.3) * 8 * contourIntensity;
+  const reefY = reefBaseY + wave1 + wave2;
+
+  const zoneSize = 110;
+  const zoneTopY = reefY - zoneSize - 20;
+  const zoneBotY = reefY - 20;
+  g._introZoneTop = zoneTopY;
+  g._introZoneBot = zoneBotY;
+  g._introReefY = reefY;
+
+  if (g.demoStep === undefined) { g.demoStep = 0; g.demoHoldTime = 0; g._demoCrashed = false; }
+
+  // ===== Demo control — only move when there's explicit input =====
+  let vInput = inputState.verticalAxis || 0;
+  if (vInput === 0) {
+    if (inputState.up) vInput = -1;
+    else if (inputState.down) vInput = 1;
+  }
+  // Dead-hand guard: clamp tiny stick bias to zero so AUV doesn't drift
+  if (Math.abs(vInput) < 0.12) vInput = 0;
+  // Slam buttons — intentional press only
+  if (inputState.dive) vInput = Math.max(vInput, 1.4);
+  else if (inputState.ascend) vInput = Math.min(vInput, -1.4);
+
+  // Apply thrust (responsive but capped)
+  g.rovVelY += vInput * 700 * dt;
+  // Strong damping when no input so the AUV holds still
+  if (vInput === 0) g.rovVelY *= 0.80;
+  else g.rovVelY *= 0.92;
+  g.rovVelY = Math.max(-360, Math.min(360, g.rovVelY));
+  g.rovY += g.rovVelY * dt;
+  // Clamp to keep on screen (top slightly below water surface, bottom below reef)
+  const surfY = H * 0.10, floorY = H * 0.93;
+  if (g.rovY < surfY) { g.rovY = surfY; g.rovVelY = Math.max(0, g.rovVelY); }
+  if (g.rovY > floorY) { g.rovY = floorY; g.rovVelY = Math.min(0, g.rovVelY); }
+
+  // Speed control
+  updateSpeed(g, dt);
+  g.tooFast = g.speed > CAMERA_SPEED_LIMIT;
+
+  // Constant rumble when exceeding camera speed limit (matches survey-phase behavior)
+  if (g.tooFast) {
+    g.speedRumbleT = (g.speedRumbleT || 0) + dt;
+    const over = Math.min(1, (g.speed - CAMERA_SPEED_LIMIT) / (MAX_SPEED - CAMERA_SPEED_LIMIT));
+    if (g.speedRumbleT >= 0.1) {
+      g.speedRumbleT = 0;
+      rumble(150, 0.35 + over * 0.55, 0.5 + over * 0.45);
+    }
+  } else {
+    g.speedRumbleT = 0;
+  }
+
+  // Zone state (used by lights-on render)
+  g.inZone = (g.rovY >= zoneTopY && g.rovY <= zoneBotY) && !g.tooFast;
+
+  // Reef crash — only plays full chaos DURING the crash step (step 4).
+  // After that the reef is a soft wall so the player can't spam re-crashes.
+  if (g.rovY >= reefY - 10) {
+    const isCrashStep = !!(DEMO_STEPS[g.demoStep] && DEMO_STEPS[g.demoStep].decrementBattery);
+    if (isCrashStep && !g._demoCrashed) {
+      g._demoCrashed = true;
+      g.hitTimer = 1.2;
+      g.shakeTimer = 0.75; g.shakeMag = 20;
+      spawnCollisionBurst(g.rovX, reefY - 8);
+      for (let i = 0; i < 28; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 3 + Math.random() * 9;
+        hitP.push({
+          x: g.rovX + (Math.random()-0.5)*14, y: reefY - 8,
+          vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 4,
+          size: 2 + Math.random() * 5,
+          color: ['#ff4444','#ff8844','#ffd166','#ffffff','#ffaa66'][Math.floor(Math.random()*5)],
+          life: 1,
+        });
+      }
+      rumble(500, 1.0, 0.85);
+      g.rovVelY = -240;
+      // Battery reveal + loss
+      if (!g.hudReveal.battery) {
+        g.hudReveal.battery = true;
+        g.hudRevealPulse.battery = 0;
+      }
+      if (g.lives > 0) {
+        g.lives--;
+        spawnPopup('-1 BATTERY!', g.rovX, g.rovY - 80, '#ff4444');
+        spawnPopup('CRASH!', g.rovX, g.rovY - 55, '#ff4444');
+      }
+    }
+    // Hard wall — always clamp so AUV cannot phase through reef
+    g.rovY = reefY - 10;
+    if (g.rovVelY > 0) g.rovVelY = Math.min(g.rovVelY, -40);
+  }
+  if (g._demoCrashed && g.rovY < reefY - 40) g._demoCrashed = false;
+
+  // ===== Step progression =====
+  const step = DEMO_STEPS[g.demoStep];
+  if (!step) return;
+
+  // Check goal state for current step
+  let goalMet = false;
+  const aboveZone = g.rovY < zoneTopY - 6;
+  const belowZone = g.rovY > zoneBotY + 6;
+  switch (step.goal) {
+    case 'inZone':   goalMet = g.inZone; break;
+    case 'aboveZone': goalMet = aboveZone; break;
+    case 'belowZone': goalMet = belowZone; break;
+    case 'hitReef':  goalMet = g.shakeTimer > 0.2; break; // still shaking from the crash
+    case 'tooFast':  goalMet = g.tooFast; break;
+    case 'showScore': goalMet = true; break;               // auto-advance after hold
+    case 'doneA':    goalMet = false; break;
+  }
+
+  // Tick reveal pulses so newly-shown HUD pieces fade-in smoothly
+  Object.keys(g.hudRevealPulse).forEach(k => {
+    if (g.hudReveal[k] && g.hudRevealPulse[k] < 1) g.hudRevealPulse[k] = Math.min(1, g.hudRevealPulse[k] + dt * 1.5);
+  });
+
+  if (goalMet) {
+    g.demoHoldTime = (g.demoHoldTime || 0) + dt;
+    if (g.demoHoldTime >= step.hold) {
+      const prev = g.demoStep;
+      g.demoStep = Math.min(DEMO_STEPS.length - 1, g.demoStep + 1);
+      g.demoHoldTime = 0;
+      if (g.demoStep !== prev) {
+        // Apply reveals from the STEP WE JUST COMPLETED (so they appear as the new step explains)
+        const completed = DEMO_STEPS[prev];
+        if (completed && completed.reveals) {
+          completed.reveals.forEach(key => {
+            if (!g.hudReveal[key]) {
+              g.hudReveal[key] = true;
+              g.hudRevealPulse[key] = 0; // start pulse
+              rumble(150, 0.35, 0.55); // satisfying reveal buzz
+            }
+          });
+        }
+        // (battery decrement happens at actual crash moment, not step transition)
+        rumble(80, 0.2, 0.45);
+        updateControllerHighlight(g.demoStep);
+      }
+    }
+  } else {
+    g.demoHoldTime = 0;
+  }
+
+  // Decay visual timers
+  g.shakeTimer = Math.max(0, g.shakeTimer - dt);
+  g.hitTimer = Math.max(0, g.hitTimer - dt);
+}
+
+function update(dt) {
+  if(!game)return;
+  const g=game, H=canvas.height, W=canvas.width, surfY=H*0.08;
+  if(g.phase==='success'||g.phase==='fail'||g.phase==='idle'||g.phase==='continue-prompt'||g.phase==='m1-complete')return;
+
+  // Recovery phase — boat animation while transitioning to Mission 2
+  if (g.phase === 'recovery') {
+    g.recoveryT += dt;
+    g.scrollX += 150 * dt; // boat moves horizontally
+    g.fish.forEach(f => { f.wobble += f.wobbleSpeed; f.x += f.speed * dt * 20; });
+    if (g.recoveryT >= g.recoveryDuration) {
+      beginMission2();
+    }
+    return;
+  }
+
+  // Compute target tilt from stick + velocity, then lerp visual tilt toward it.
+  // Asymmetric: faster toward input, slower on return-to-neutral (water drag feel).
+  {
+    let stickV = inputState.verticalAxis || 0;
+    if (stickV === 0) {
+      if (inputState.up) stickV = -1;
+      else if (inputState.down) stickV = 1;
+    }
+    const speedTiltBoost = (g.speed >= OPTIMAL_MIN_SPEED && g.speed <= OPTIMAL_MAX_SPEED) ? 1.18 : 1.0;
+    const stickTilt = stickV * PHY.stickTilt * speedTiltBoost;
+    const velTilt = Math.max(-PHY.velTiltMax, Math.min(PHY.velTiltMax, g.rovVelY / PHY.velTiltDivisor));
+    const maxT = PHY.maxTilt * speedTiltBoost;
+    let target = Math.max(-maxT, Math.min(maxT, stickTilt + velTilt));
+    // Slam buttons force near-vertical orientation (a touch softer for fine control)
+    if (inputState.dive) target = 1.3;        // ~75° nose-down
+    else if (inputState.ascend) target = -1.3; // ~75° nose-up
+    g.targetTilt = target;
+    // Return-to-neutral is slower (water resistance); actively pitching is faster
+    const toTarget = g.targetTilt - g.displayTilt;
+    const goingHome = (Math.abs(g.targetTilt) < Math.abs(g.displayTilt)) ||
+                      (Math.sign(g.targetTilt) !== Math.sign(g.displayTilt) && g.targetTilt !== 0);
+    // Slam buttons snap faster, for dramatic dive/ascent
+    const slam = inputState.dive || inputState.ascend;
+    const rate = slam ? 9.0 : (goingHome ? 2.2 : 7.0);
+    g.displayTilt += toTarget * rate * dt;
+  }
+
+  // Screen shake decay
+  if (g.shakeTimer > 0) g.shakeTimer = Math.max(0, g.shakeTimer - dt);
+
+  // Intro phase — two sub-modes: scripted demo (page 2) OR calm idle (page 1/3)
+  if (g.phase === 'intro') {
+    g.demoActive = isDemoPageActive();
+    if (g.demoActive) {
+      // ===== SCRIPTED DEMO =====
+      runScriptedDemo(g, dt);
+    } else {
+      // ===== CALM IDLE (pages 1 & 3) =====
+      // Gentle bob, no control, slow drift
+      g.rovY = H * 0.40 + Math.sin(Date.now() * 0.0013) * 10;
+      g.rovVelY = Math.cos(Date.now() * 0.0013) * 6;
+      g.speed = 0.6;
+      g.targetSpeed = 0.6;
+      g.scrollX += g.speed * dt * 60;
+      g.tooFast = false;
+      g.inZone = false;
+    }
+    g.fish.forEach(f => { f.wobble += f.wobbleSpeed; f.x += f.speed * dt * 20; });
+    return;
+  }
+
+  // Mission clock only ticks after the START LINE has been crossed (or during ascent)
+  if (g.crossedStart || g.phase === 'ascend') g.missionTime += dt;
+  // Separate descend-phase timer for tutorial
+  if (g.phase === 'descend') g.descendTime += dt;
+  g.flashTimer=Math.max(0,g.flashTimer-dt);
+  g.hitTimer=Math.max(0,g.hitTimer-dt);
+  g.factTimer=Math.max(0,g.factTimer-dt);
+  g.promptTimer+=dt;
+  if (g.pickupPopup && g.pickupPopup.timer > 0) g.pickupPopup.timer -= dt;
+  if (g.missionIntro && g.missionIntro.timer > 0) g.missionIntro.timer -= dt;
+  // Tick floating score popups
+  if (g.popups) {
+    g.popups.forEach(p => { p.y += p.vy * dt; p.life -= dt; });
+    g.popups = g.popups.filter(p => p.life > 0);
+  }
+
+  // Timed facts — pop up every ~12-15 seconds in ALL phases (less spammy)
+  if (g.missionTime >= g.nextFactTime && g.factTimer <= 0) {
+    g.currentFact = FACTS[(g.factIdx++) % FACTS.length];
+    g.factTimer = 5;
+    g.nextFactTime = g.missionTime + 12 + Math.random() * 4;
+  }
+
+  if(g.missionTime>=g.missionDuration){failGame();return;}
+
+  // ROV vertical physics — analog stick drives thrust proportionally
+  let vInput = inputState.verticalAxis || 0;
+  if (vInput === 0) {
+    if (inputState.up) vInput = -1;
+    else if (inputState.down) vInput = 1;
+  }
+  // Tilt boost when flying at a "reasonable" speed — rewards controlled piloting
+  const atGoodSpeed = g.speed >= OPTIMAL_MIN_SPEED && g.speed <= OPTIMAL_MAX_SPEED;
+  const thrustMul = atGoodSpeed ? 1.18 : 1.0;
+  g.rovVelY += vInput * PHY.thrust * thrustMul * dt;
+  g.rovVelY += PHY.sink * dt;
+
+  // A button = SLAM DIVE (fast, near-vertical, can overshoot and crash)
+  if (inputState.dive) {
+    g.rovVelY += PHY.thrust * 2.3 * dt;
+  }
+  // B button = CELEBRATORY ASCENT (bouncy, less controlled)
+  if (inputState.ascend) {
+    const wobble = 1 + Math.sin(Date.now() * 0.028) * 0.15;
+    g.rovVelY -= PHY.thrust * 1.7 * wobble * dt;
+  }
+
+  g.rovVelY *= PHY.damping;
+  // Allow velocity overshoot when slam-buttons are held
+  const velClamp = (inputState.dive || inputState.ascend) ? PHY.maxVelY * 1.7 : PHY.maxVelY;
+  g.rovVelY = Math.max(-velClamp, Math.min(velClamp, g.rovVelY));
+  g.rovY += g.rovVelY * dt;
+  g.rovY = Math.max(surfY-5, Math.min(H-35, g.rovY));
+
+  // SPEED CONTROL — analog stick drives forward motion; triggers add boost/brake
+  updateSpeed(g, dt);
+
+  // Reef height
+  const rovWorldX = g.scrollX + g.rovX;
+  const ti = Math.floor(rovWorldX / 4);
+  const reefY = (ti>=0 && ti<g.terrain.length) ? g.terrain[ti]*H : H*0.72;
+
+  // ===== HARD GATES — physically block the AUV from crossing start/finish lines out of zone =====
+  if (g.phase === 'descend' || g.phase === 'survey') {
+    const rovWX = g.scrollX + g.rovX;
+    // Zone size at the position of the gate being approached (START before crossedStart, END after)
+    const gateZS = g.phase === 'survey' ? zoneSizeAt(g) : ZONE_SIZE_START;
+    const gateZoneTop = reefY - gateZS - 20;
+    const gateZoneBot = reefY - 20;
+    const inZoneGate = g.rovY >= gateZoneTop && g.rovY <= gateZoneBot;
+
+    // START gate
+    if (!g.crossedStart) {
+      if (rovWX >= g.surveyStartX && inZoneGate) {
+        g.crossedStart = true;
+        if (g.phase === 'descend') g.phase = 'survey';
+        g.score += 100;
+        spawnPopup('START!  +100', canvas.width * 0.5, canvas.height * 0.5, '#00ff88');
+        rumble(120, 0.25, 0.5);
+      } else if (rovWX > g.surveyStartX) {
+        // BLOCKED — clamp world X back to the gate
+        g.scrollX = g.surveyStartX - g.rovX;
+        if (g.speed > 0) { g.speed = 0; g.targetSpeed = 0; rumble(60, 0.15, 0.35); }
+      }
+    }
+    // FINISH gate — only blocks if we're past the END line while out of zone
+    if (g.crossedStart && !g.crossedEnd) {
+      if (rovWX >= g.surveyEndX && inZoneGate) {
+        g.crossedEnd = true;
+        g.score += 100;
+        spawnPopup('FINISH LINE!  +100', canvas.width * 0.5, canvas.height * 0.5, '#ff66aa');
+        rumble(220, 0.4, 0.7);
+      } else if (rovWX > g.surveyEndX) {
+        g.scrollX = g.surveyEndX - g.rovX;
+        if (g.speed > 0) { g.speed = 0; g.targetSpeed = 0; rumble(60, 0.15, 0.35); }
+      }
+    }
+  }
+
+  // PHASE LOGIC
+  if (g.phase === 'descend') {
+    const surveyAlt = reefY - ZONE_SIZE_START/2 - 20;
+    if (g.rovY > surveyAlt - 40 && g.rovY < reefY - 15) {
+      g.phase = 'survey'; g.promptTimer = 0;
+    }
+  }
+
+  if (g.phase === 'survey') {
+    const rovWX = g.scrollX + g.rovX;
+    const zs = zoneSizeAt(g);
+    const zoneTopNow = reefY - zs - 20, zoneBotNow = reefY - 20;
+    const inZoneNow = g.rovY >= zoneTopNow && g.rovY <= zoneBotNow;
+    // Survey clock only ticks after the gate is opened
+    if (g.crossedStart) g.surveyTime += dt;
+    g.tooFast = g.speed > CAMERA_SPEED_LIMIT;
+    // Camera needs correct altitude AND slow enough to focus
+    g.inZone = inZoneNow && !g.tooFast;
+
+    // CONSTANT rumble when exceeding camera speed limit — gets louder & more urgent
+    if (g.tooFast) {
+      g.speedRumbleT = (g.speedRumbleT || 0) + dt;
+      const over = Math.min(1, (g.speed - CAMERA_SPEED_LIMIT) / (MAX_SPEED - CAMERA_SPEED_LIMIT));
+      // Fire a short overlapping rumble every 100ms so it feels continuous
+      if (g.speedRumbleT >= 0.1) {
+        g.speedRumbleT = 0;
+        const strong = 0.35 + over * 0.55;
+        const weak = 0.5 + over * 0.45;
+        rumble(150, strong, weak);
+      }
+      g.score = Math.max(0, g.score - 40 * dt);
+    } else {
+      g.speedRumbleT = 0;
+    }
+
+    if (g.inZone) {
+      g.inZoneTime += dt;
+      // Score, combo, and image capture ONLY accumulate once the start line is crossed
+      if (g.crossedStart) {
+        g.comboTime += dt;
+        const newMult = Math.min(5, 1 + Math.floor(g.comboTime / 2));
+        if (newMult > g.comboMultiplier) {
+          g.comboMultiplier = newMult;
+          spawnPopup('x' + newMult + ' COMBO!', g.rovX + 70, g.rovY - 80, '#ffd166');
+          rumble(60, 0.15, 0.4);
+        }
+        g.score += 100 * g.comboMultiplier * dt;
+        g.imageTimer += dt;
+        if (g.imageTimer >= 0.4) {
+          g.imageTimer = 0; g.imagesCaptured++; g.flashTimer = 0.2;
+          const pts = 50 * g.comboMultiplier;
+          g.score += pts;
+          // Popup well clear of the AUV so it doesn't clutter
+          if (g.imagesCaptured % 2 === 0) {
+            spawnPopup('+' + pts, g.rovX + 90, g.rovY - 70, '#00ff88');
+          }
+        }
+      }
+      g.warnTimer = 0;
+    } else {
+      // Combo breaks
+      if (g.comboMultiplier > 1) spawnPopup('COMBO!  X', g.rovX, g.rovY - 30, '#ff6b6b');
+      g.comboMultiplier = 1; g.comboTime = 0;
+      // Warning buzz pulse when out of imaging altitude — noticeable but not annoying
+      g.warnTimer = (g.warnTimer || 0) + dt;
+      if (g.warnTimer >= 0.45) {
+        g.warnTimer = 0;
+        rumble(120, 0.18, 0.55);
+      }
+    }
+
+
+    // Battery pickup — restores a lost battery cell with fanfare
+    if (g.batteries) {
+      g.batteries.forEach(b => {
+        if (b.collected) return;
+        const bx = b.x - g.scrollX;
+        const dx = g.rovX - bx, dy = g.rovY - b.y;
+        if (dx*dx + dy*dy < 1600) { // ~40px radius (larger battery = easier to grab)
+          b.collected = true;
+          if (g.lives < 3) {
+            g.lives++;
+            g.score += 500;
+            rumble(500, 0.5, 0.8);
+            g.pickupPopup = { text: '+1 LIFE!  +500', timer: 2.0, color: '#00ff88' };
+            spawnPopup('+500', bx, b.y - 20, '#00ff88');
+          } else {
+            g.score += 250;
+            rumble(200, 0.25, 0.5);
+            g.pickupPopup = { text: 'FULL BATTERY!  +250', timer: 2.0, color: '#ffd166' };
+            spawnPopup('+250', bx, b.y - 20, '#ffd166');
+          }
+          g.flashTimer = 0.5;
+          // Sparkle burst — green particles at pickup location
+          for (let i = 0; i < 24; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 3 + Math.random() * 7;
+            hitP.push({
+              x: bx + (Math.random()-0.5)*10, y: b.y + (Math.random()-0.5)*10,
+              vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 2,
+              size: 3 + Math.random() * 4,
+              color: ['#00ff88','#aaffd4','#ffffff','#ffd166'][Math.floor(Math.random()*4)],
+              life: 1,
+            });
+          }
+          // Brief crinkle
+          crinkleRumble(400);
+        }
+      });
+    }
+
+    // Shark / diver soft collision — counts as a hit if you bump them (need to dive under!)
+    const triggerHit = (cx, cy, radius, tag) => {
+      if (g.hitTimer > 0) return false;
+      const dx = g.rovX - cx, dy = g.rovY - cy;
+      if (dx*dx + dy*dy < radius * radius) {
+        g.lives--;
+        g.hitTimer = 1.2;
+        g.rovVelY = Math.min(g.rovVelY, -60);
+        g.score = Math.max(0, g.score - 150);
+        g.shakeTimer = 0.6; g.shakeMag = 14;
+        g.comboMultiplier = 1; g.comboTime = 0;
+        spawnCollisionBurst(g.rovX, g.rovY);
+        spawnPopup('-150', g.rovX, g.rovY - 20, '#ff4444');
+        spawnPopup('HIT!', g.rovX, g.rovY - 45, '#ff4444');
+        const gameOver = g.lives <= 0;
+        rumble(gameOver ? 700 : 350, gameOver ? 1.0 : 0.8, gameOver ? 0.9 : 0.6);
+        if (gameOver) { failGame(); return true; }
+      }
+      return false;
+    };
+    if (g.sharks) {
+      for (const s of g.sharks) {
+        const sx = s.x - g.scrollX;
+        if (triggerHit(sx, s.y, s.size * 0.9, 'shark')) return;
+      }
+    }
+    if (g.divers) {
+      for (const d of g.divers) {
+        const dx = d.x - g.scrollX;
+        if (triggerHit(dx, d.y, d.size * 0.8, 'diver')) return;
+      }
+    }
+
+    // Hazard collision — dramatic feedback, player keeps altitude control
+    g.hazards.forEach(h => {
+      if (h.hit) return;
+      const hx = h.x - g.scrollX, dx = g.rovX - hx;
+      const hazTop = h.baseY - h.height;
+      if (Math.abs(dx) < h.width*0.6+25 && g.rovY+14 > hazTop && g.rovY-14 < h.baseY) {
+        h.hit = true; g.lives--; g.hitTimer = 1.2;
+        g.rovVelY = Math.min(g.rovVelY, -60);
+        g.score = Math.max(0, g.score-150);
+        g.shakeTimer = 0.6; g.shakeMag = 14;
+        g.comboMultiplier = 1; g.comboTime = 0;
+        spawnCollisionBurst(g.rovX, g.rovY);
+        spawnPopup('-150', g.rovX, g.rovY - 20, '#ff4444');
+        spawnPopup('CRASH!', g.rovX, g.rovY - 45, '#ff4444');
+        const gameOver = g.lives <= 0;
+        rumble(gameOver ? 700 : 350, gameOver ? 1.0 : 0.8, gameOver ? 0.9 : 0.6);
+        if (gameOver) { failGame(); return; }
+      }
+    });
+
+    // Reef collision — gentle bounce, but hard dives into the bottom = CRASH (life loss)
+    if (g.rovY > reefY - 15) {
+      const hardImpact = g.rovVelY > 170 && g.hitTimer <= 0;
+      g.rovY = reefY - 15;
+      // Only bounce when actually moving INTO the reef — otherwise let player control altitude
+      if (g.rovVelY > 0) g.rovVelY = hardImpact ? -120 : -40;
+      if (hardImpact) {
+        g.lives--;
+        g.hitTimer = 1.2;
+        g.shakeTimer = 0.7; g.shakeMag = 18;
+        g.comboMultiplier = 1; g.comboTime = 0;
+        spawnCollisionBurst(g.rovX, g.rovY + 10);
+        g.score = Math.max(0, g.score - 200);
+        spawnPopup('-200', g.rovX, g.rovY - 20, '#ff4444');
+        spawnPopup('BOTTOM CRASH!', g.rovX, g.rovY - 45, '#ff4444');
+        const gameOver = g.lives <= 0;
+        rumble(gameOver ? 750 : 420, gameOver ? 1.0 : 0.9, gameOver ? 0.95 : 0.75);
+        if (gameOver) { failGame(); return; }
+      }
+    }
+
+    // Survey complete — only when FINISH gate was properly crossed (in zone)
+    if (g.crossedEnd && !g.surveyComplete) {
+      g.surveyComplete = true; g.phase = 'ascend'; g.promptTimer = 0;
+    }
+  }
+
+  if (g.phase === 'ascend') {
+    g.inZone = false;
+    if (g.rovY < surfY + 10) winGame();
+  }
+
+
+  g.fish.forEach(f => { f.wobble += f.wobbleSpeed; f.x += f.speed * dt * 20; });
+  if (g.sharks) g.sharks.forEach(s => { s.wobble += s.wobbleSpeed; s.x += s.dir * s.drift * dt * 20; });
+  if (g.divers) g.divers.forEach(d => { d.wobble += d.wobbleSpeed; d.fin += d.wobbleSpeed * 2; });
+}
+
+// ============================================================
+// COMPOSITE SCORING
+// ============================================================
+
+function computeScore(g) {
+  const cov = g.surveyTime > 0 ? g.inZoneTime / g.surveyTime : 0;
+  const coverageScore = Math.round(cov * 5000);
+  const batteryScore = g.lives * 1000;
+  const imageScore = g.imagesCaptured * 20;
+  const timeBonus = Math.max(0, Math.round((g.missionDuration - g.missionTime) * 50));
+  const baseline = g.baselineScore || 0;
+  const total = baseline + coverageScore + batteryScore + imageScore + timeBonus;
+  return { coverageScore, batteryScore, imageScore, timeBonus, total, cov, baseline };
+}
+
+// ============================================================
+// HIGH SCORE BOARD (localStorage)
+// ============================================================
+
+function getHighScores() {
+  try { return JSON.parse(localStorage.getItem('vicar_highscores') || '[]'); } catch { return []; }
+}
+
+function saveHighScore(score, coverage, images, lives, initials) {
+  const scores = getHighScores();
+  const entry = {
+    score, coverage: Math.round(coverage * 100), images, lives,
+    initials: (initials || 'AUV').toUpperCase().slice(0, 3),
+    date: new Date().toLocaleDateString()
+  };
+  scores.push(entry);
+  scores.sort((a, b) => b.score - a.score);
+  const top10 = scores.slice(0, 10);
+  try { localStorage.setItem('vicar_highscores', JSON.stringify(top10)); } catch {}
+  return top10;
+}
+
+// Pending high-score waiting for initials
+let pendingHighScore = null;
+
+function saveInitials() {
+  if (!pendingHighScore) return;
+  const input = document.getElementById('initials-input');
+  const initials = (input.value || 'AUV').toUpperCase().slice(0, 3).padEnd(3, ' ').trim();
+  const p = pendingHighScore;
+  saveHighScore(p.score, p.cov, p.images, p.lives, initials);
+  pendingHighScore = null;
+  document.getElementById('initials-entry').classList.remove('active');
+  renderLeaderboard('s-leaderboard', p.score);
+}
+
+function renderLeaderboard(containerId, highlightScore) {
+  const scores = getHighScores();
+  if (scores.length === 0) return;
+  let html = '<div style="font-size:0.85em;color:#E10074;font-weight:bold;margin-bottom:6px;text-align:center">🏆 HIGH SCORES 🏆</div>';
+  html += '<table style="width:100%;font-size:0.85em;color:#7ec8e3;border-collapse:collapse;font-family:Courier New,monospace;">';
+  html += '<tr style="color:#557;text-align:left"><td style="padding:2px 6px">#</td><td>WHO</td><td>SCORE</td><td>FILM</td><td>LIFE</td></tr>';
+  scores.forEach((s, i) => {
+    const isHL = s.score === highlightScore && i === scores.findIndex(x => x.score === highlightScore);
+    const style = isHL ? 'color:#ffd166;font-weight:bold' : '';
+    const who = s.initials || 'AUV';
+    html += `<tr style="${style};border-top:1px solid rgba(255,255,255,0.06)"><td style="padding:3px 6px">${i+1}</td><td>${who}</td><td>${s.score.toLocaleString()}</td><td>${s.coverage}%</td><td>${s.lives}/3</td></tr>`;
+  });
+  html += '</table>';
+  document.getElementById(containerId).innerHTML = html;
+}
+
+function winGame() {
+  if (!game.reachedBoatBonus) {
+    game.reachedBoatBonus = true;
+    game.score += 500;
+  }
+  // Mission 1 success → transition to recovery + Mission 2
+  if (game.missionIdx === 0) {
+    const s1 = computeScore(game);
+    game.phase = 'm1-complete';
+    // brief celebration
+    crinkleRumble(900);
+    setTimeout(() => {
+      startRecovery(s1.total);
+    }, 1200);
+    return;
+  }
+  // Mission 2 success → real win screen
+  game.phase='success';
+  spawnCeleb(); crinkleRumble(2400);
+  const g = game;
+  const s = computeScore(g);
+
+  let title='MISSION COMPLETE!', sub='RangerBot safely recovered!';
+  if(s.cov>0.8&&g.lives===3){title='PERFECT MISSION!';sub='Flawless survey — the scientists are thrilled!';}
+  else if(s.cov>0.6)sub='Great survey data collected!';
+  else sub='Mission successful — try again for better coverage!';
+
+  document.getElementById('celeb-title').textContent=title;
+  document.getElementById('celeb-sub').textContent=sub;
+  document.getElementById('s-images').textContent=g.imagesCaptured;
+  document.getElementById('s-coverage').textContent=Math.round(s.cov*100)+'%';
+  document.getElementById('s-lives').textContent=g.lives+'/3';
+  document.getElementById('s-time').textContent=Math.round(g.missionTime)+'s';
+
+  // Breakdown
+  document.getElementById('s-breakdown').innerHTML =
+    `Coverage: <span>${s.coverageScore.toLocaleString()}</span> + ` +
+    `Battery: <span>${s.batteryScore.toLocaleString()}</span> + ` +
+    `Images: <span>${s.imageScore.toLocaleString()}</span> + ` +
+    `Speed Bonus: <span>${s.timeBonus.toLocaleString()}</span>`;
+  document.getElementById('s-total').textContent = s.total.toLocaleString();
+
+  document.getElementById('s-fact').innerHTML=`<strong>AUV Fact:</strong> ${FACTS[Math.floor(Math.random()*FACTS.length)]}`;
+
+  // ALWAYS ask for initials if the run would make the top-10 leaderboard
+  const prev = getHighScores();
+  const isNewTop = s.total > 0 && (prev.length === 0 || s.total > (prev[0]?.score || 0));
+  const wouldPlace = s.total > 0 && (prev.length < 10 || s.total > (prev[prev.length-1]?.score || 0));
+  const hsMsg = document.getElementById('s-highscore-msg');
+  const initEntry = document.getElementById('initials-entry');
+
+  if (isNewTop) {
+    hsMsg.textContent = '🏆  NEW HIGH SCORE!  🏆';
+    hsMsg.style.display = 'block';
+  } else {
+    hsMsg.style.display = 'none';
+  }
+
+  if (wouldPlace) {
+    pendingHighScore = { score: s.total, cov: s.cov, images: g.imagesCaptured, lives: g.lives };
+    initEntry.classList.add('active');
+  } else {
+    initEntry.classList.remove('active');
+  }
+
+  setTimeout(() => {
+    document.getElementById('success-screen').classList.add('active');
+    // Leaderboard shows a placeholder row for pending entry
+    renderLeaderboard('s-leaderboard', s.total);
+    if (wouldPlace) {
+      const inp = document.getElementById('initials-input');
+      inp.value = '';
+      setTimeout(() => inp.focus(), 100);
+    }
+  }, 1500);
+}
+
+function failGame() {
+  // Mission 1 fail → show "mistakes happen" continue prompt, let player proceed to Mission 2
+  if (game.missionIdx === 0) {
+    game.phase = 'continue-prompt';
+    rumble(300, 0.4, 0.6);
+    setTimeout(() => {
+      document.getElementById('continue-screen').classList.add('active');
+    }, 400);
+    return;
+  }
+  // Mission 2 fail → real fail screen
+  game.phase='fail';
+  const g = game;
+  const s = computeScore(g);
+  document.getElementById('f-images').textContent=g.imagesCaptured;
+  document.getElementById('f-score').textContent=Math.floor(s.total).toLocaleString();
+  if (s.total > 0) saveHighScore(s.total, s.cov, g.imagesCaptured, g.lives, 'AUV');
+  setTimeout(()=>{
+    document.getElementById('fail-screen').classList.add('active');
+    renderLeaderboard('f-leaderboard', s.total);
+  },500);
+}
+
+// Called from "mistakes happen" continue screen → transition to Mission 2
+function continueToMission2() {
+  const carry = computeScore(game).total;
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  startRecovery(carry);
+}
+
+// ============================================================
+// RENDER
+// ============================================================
+
+function render() {
+  if(!game)return;
+  const g=game,W=canvas.width,H=canvas.height;
+  ctx.clearRect(0,0,W,H);
+
+  // Screen shake — apply translation before drawing the world
+  let shakeX = 0, shakeY = 0;
+  if (g.shakeTimer > 0) {
+    const mag = g.shakeMag * (g.shakeTimer / 0.6);
+    shakeX = (Math.random() - 0.5) * mag * 2;
+    shakeY = (Math.random() - 0.5) * mag * 2;
+    ctx.save();
+    ctx.translate(shakeX, shakeY);
+  }
+
+  drawSky(); drawWater(g.scrollX); drawBubbles(g.bubbles,g.scrollX);
+  g.fish.forEach(f=>drawFishE(f,g.scrollX));
+  if (g.sharks) g.sharks.forEach(s => drawShark(s, g.scrollX));
+  if (g.divers) g.divers.forEach(d => drawDiver(d, g.scrollX));
+  if (g.batteries) g.batteries.forEach(b => drawBatteryPickup(b, g.scrollX));
+
+  if (g.phase === 'intro') {
+    if (g.demoActive) {
+      // Page 2 tutorial: full-game view — reef scene + REAL HUD (conditionally revealed)
+      drawDemoScene(g);
+      drawRangerBot(g.rovX, g.rovY, g.speed);
+      drawHUD(g);
+      return;
+    } else {
+      drawRangerBot(g.rovX, g.rovY, g.speed);
+      return;
+    }
+  }
+
+  // Recovery phase — boat transiting to new site with AUV safely onboard
+  if (g.phase === 'recovery') {
+    drawRecoveryScene(g);
+    return;
+  }
+
+  drawZone(g.terrain,g.scrollX,zoneSizeAt(g));
+  drawReef(g.terrain,g.scrollX);
+  g.decoCorals.forEach(c=>drawDecoCoral(c,g.scrollX));
+  g.hazards.forEach(h=>drawHazard(h,g.scrollX));
+  // LIGHTS ON: bright yellow spotlight on reef below AUV when in imaging zone
+  if (g.phase === 'survey' && g.inZone) drawLightsOnReef(g);
+  // Survey zone start/end markers (green START, red END) — only during gameplay
+  if (g.phase !== 'intro') {
+    drawSurveyMarker(g, g.surveyStartX, 'START', '#00ff88');
+    drawSurveyMarker(g, g.surveyEndX, 'END', '#ff4477');
+  }
+  // Speed lines
+  drawSpeedLines(g.speed);
+  // Boat
+  if(g.phase==='descend'||(g.rovY<H*0.25))drawBoat(g.scrollX,false);
+  if(g.phase==='ascend'&&g.rovY<H*0.2)drawBoat(g.scrollX,true);
+  // AUV
+  if(g.hitTimer>0){ctx.save();ctx.globalAlpha=0.5+Math.sin(Date.now()*0.02)*0.5;}
+  drawRangerBot(g.rovX,g.rovY,g.speed);
+  if(g.hitTimer>0)ctx.restore();
+
+  // Collision burst particles (drawn in world space, above AUV)
+  if (hitP.length > 0) drawHitBurst(1/60);
+
+  // Floating score popups
+  if (g.popups && g.popups.length) {
+    g.popups.forEach(p => {
+      const a = Math.min(1, p.life / p.maxLife);
+      const scale = 1 + (1 - a) * 0.4;
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.translate(p.x, p.y);
+      ctx.scale(scale, scale);
+      ctx.fillStyle = p.color;
+      ctx.font = 'bold 18px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.shadowColor = p.color; ctx.shadowBlur = 10;
+      ctx.fillText(p.text, 0, 0);
+      ctx.shadowBlur = 0;
+      ctx.textAlign = 'left';
+      ctx.restore();
+    });
+  }
+
+  // Combo multiplier badge next to AUV when active
+  if (g.phase === 'survey' && g.comboMultiplier > 1) {
+    const t = Date.now() * 0.01;
+    const pulse = 1 + Math.sin(t) * 0.1;
+    ctx.save();
+    ctx.translate(g.rovX + 55, g.rovY - 5);
+    ctx.scale(pulse, pulse);
+    ctx.fillStyle = '#ffd166';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 14;
+    ctx.fillText('x' + g.comboMultiplier, 0, 0);
+    ctx.shadowBlur = 0;
+    ctx.restore();
+  }
+
+  // End shake transform before drawing HUD so HUD stays stable
+  if (g.shakeTimer > 0) ctx.restore();
+
+  // HUD
+  drawHUD(g);
+  // Prompts
+  if (g.phase === 'descend') {
+    // First 5 seconds of descent: tutorial reminder; after: standard descent prompt
+    if (g.descendTime < 5) {
+      drawTutorialOverlay();
+    } else {
+      drawPrompt('DIVE TO THE REEF!','🅱️ B to DIVE — RT for forward thrust');
+    }
+  }
+  // Approaching-gate helper — shows when player nears start/finish line but isn't in zone yet
+  if ((g.phase === 'descend' || g.phase === 'survey') && !g.crossedEnd) {
+    drawGateApproachHint(g);
+  }
+  // Mission intro popup at start of each mission
+  if (g.missionIntro && g.missionIntro.timer > 0) {
+    drawMissionIntro(g);
+  }
+  if (g.phase === 'ascend') drawPrompt('ASCEND TO THE BOAT!','🅨 Y to ASCEND — mission almost done!');
+  // Celebration
+  if(celebP.length>0)drawCeleb(1/60);
+}
+
+// ============================================================
+// LOOP
+// ============================================================
+
+let lastTime=performance.now();
+function gameLoop(ts){const dt=Math.min(0.05,(ts-lastTime)/1000);lastTime=ts;pollGamepad();update(dt);render();requestAnimationFrame(gameLoop);}
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>

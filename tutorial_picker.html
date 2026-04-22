@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>VICAR Tutorial Copy Picker</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, 'Segoe UI', sans-serif;
+    background: linear-gradient(135deg, #0a1628 0%, #1a0a1e 100%);
+    color: #fff;
+    min-height: 100vh;
+    padding: 40px 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  h1 {
+    color: #E10074;
+    font-size: 2em;
+    letter-spacing: 3px;
+    margin-bottom: 8px;
+    text-shadow: 0 0 20px rgba(225, 0, 116, 0.5);
+  }
+  .progress {
+    color: #9db5ca;
+    margin-bottom: 30px;
+    letter-spacing: 2px;
+    font-size: 0.9em;
+  }
+  .progress-bar {
+    width: 500px;
+    max-width: 95vw;
+    height: 6px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 3px;
+    margin-top: 10px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #E10074, #ff66aa);
+    transition: width 0.35s ease;
+    border-radius: 3px;
+  }
+  .card {
+    background: rgba(10, 20, 38, 0.9);
+    border: 2px solid rgba(225, 0, 116, 0.4);
+    border-radius: 16px;
+    padding: 28px 32px;
+    max-width: 640px;
+    width: 100%;
+    box-shadow: 0 0 40px rgba(225, 0, 116, 0.2);
+  }
+  .q-header {
+    color: #ffd166;
+    font-size: 0.85em;
+    letter-spacing: 2px;
+    margin-bottom: 6px;
+  }
+  .q-anchor {
+    color: #00d4ff;
+    font-size: 0.85em;
+    margin-bottom: 20px;
+  }
+  .q-anchor b { color: #ff66aa; }
+  .options {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .option {
+    background: rgba(255, 255, 255, 0.04);
+    border: 2px solid rgba(255, 255, 255, 0.15);
+    border-radius: 10px;
+    padding: 14px 18px;
+    cursor: pointer;
+    transition: all 0.2s;
+    color: #fff;
+    font-size: 1.05em;
+    text-align: left;
+    font-family: inherit;
+    width: 100%;
+  }
+  .option:hover {
+    border-color: #E10074;
+    background: rgba(225, 0, 116, 0.1);
+    transform: translateX(4px);
+  }
+  .option .letter {
+    display: inline-block;
+    width: 28px;
+    height: 28px;
+    background: #E10074;
+    color: #fff;
+    border-radius: 6px;
+    text-align: center;
+    line-height: 28px;
+    font-weight: bold;
+    margin-right: 12px;
+    font-size: 0.9em;
+  }
+  .option.selected {
+    border-color: #ffd166;
+    background: rgba(255, 209, 102, 0.12);
+  }
+  .option.selected .letter { background: #ffd166; color: #000; }
+  .nav {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 20px;
+    gap: 12px;
+  }
+  .nav button {
+    background: transparent;
+    border: 1.5px solid rgba(255,255,255,0.2);
+    color: #9db5ca;
+    padding: 10px 24px;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 0.95em;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .nav button:hover:not(:disabled) {
+    border-color: #00d4ff;
+    color: #fff;
+  }
+  .nav button:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+  }
+  .nav .next {
+    background: linear-gradient(135deg, #E10074, #ff3399);
+    border-color: transparent;
+    color: #fff;
+    font-weight: bold;
+    letter-spacing: 1px;
+  }
+  #results {
+    display: none;
+    max-width: 640px;
+    width: 100%;
+  }
+  #results.active { display: block; }
+  .result-row {
+    background: rgba(255, 255, 255, 0.04);
+    border-left: 4px solid #E10074;
+    padding: 14px 18px;
+    margin-bottom: 10px;
+    border-radius: 0 8px 8px 0;
+  }
+  .result-row .step { color: #ffd166; font-size: 0.85em; letter-spacing: 1px; }
+  .result-row .anchor { color: #00d4ff; font-size: 0.8em; }
+  .result-row .text { color: #fff; font-size: 1.05em; margin-top: 4px; }
+  .result-summary {
+    background: #0a0a12;
+    border: 2px solid #ffd166;
+    border-radius: 10px;
+    padding: 20px;
+    margin-top: 20px;
+    font-family: monospace;
+    color: #ffd166;
+    font-size: 1.1em;
+    word-break: break-all;
+  }
+  .copy-btn {
+    background: linear-gradient(135deg, #00ff88, #00cc66);
+    color: #000;
+    border: none;
+    padding: 12px 28px;
+    border-radius: 8px;
+    font-weight: bold;
+    cursor: pointer;
+    margin-top: 16px;
+    font-family: inherit;
+    font-size: 1em;
+    letter-spacing: 1px;
+  }
+</style>
+</head>
+<body>
+
+<h1>TUTORIAL COPY PICKER</h1>
+<div class="progress" id="prog-text">QUESTION <span id="qn">1</span> OF 10</div>
+<div class="progress-bar"><div class="progress-fill" id="prog-fill" style="width:10%"></div></div>
+
+<div id="card-wrap"></div>
+<div id="results"></div>
+
+<script>
+const QUESTIONS = [
+  {
+    step: '1/10',
+    anchor: 'Dialog anchors to the <b>CONTROLLER</b> (left stick action)',
+    options: [
+      'Push the left stick to steer the AUV.',
+      'Move the left stick to fly the AUV around.',
+      'The left stick controls where the AUV flies.',
+      'Steer the AUV with the left stick.',
+    ]
+  },
+  {
+    step: '2/10',
+    anchor: 'Dialog anchors to the <b>FILM BAR</b> (mechanism)',
+    options: [
+      'Stay in the pink zone to fill the FILM bar.',
+      'The FILM bar fills while you fly inside the pink zone.',
+      'Filming only happens inside the pink zone.',
+      'Fly in the pink zone and the FILM bar grows.',
+    ]
+  },
+  {
+    step: '3/10',
+    anchor: 'Dialog anchors to the <b>CONTROLLER</b> (Y button action)',
+    options: [
+      'Press Y to rise up.',
+      'Tap Y to lift the AUV higher.',
+      'The Y button makes the AUV climb.',
+      'Press Y to ascend.',
+    ]
+  },
+  {
+    step: '4/10',
+    anchor: 'Dialog anchors to the <b>CONTROLLER</b> (B button — triggers crash animation)',
+    options: [
+      'Press B to dive.',
+      'Press B to drop the AUV straight down.',
+      'The B button slams the AUV toward the reef.',
+      'Hit B to dive fast.',
+    ]
+  },
+  {
+    step: '5/10',
+    anchor: 'Dialog anchors to the <b>BATTERY panel</b> (mechanism)',
+    options: [
+      'Each crash costs one of your three batteries.',
+      'Every crash drains one battery — you start with three.',
+      'Crashes burn batteries. Run out and the mission ends.',
+      'You have three batteries. Crashes cost one each.',
+    ]
+  },
+  {
+    step: '6/10',
+    anchor: 'Dialog anchors to the <b>CONTROLLER</b> (RT action)',
+    options: [
+      'Hold the right trigger to speed up.',
+      'Press the right trigger to go faster.',
+      'The right trigger is the gas pedal.',
+      'Squeeze RT to accelerate.',
+    ]
+  },
+  {
+    step: '7/10',
+    anchor: 'Dialog anchors to the <b>SPEEDOMETER</b> (mechanism)',
+    options: [
+      'Going too fast stops the camera.',
+      'The camera only films below this red line.',
+      'Above the red line, filming stops.',
+      'Too fast means no filming.',
+    ]
+  },
+  {
+    step: '8/10',
+    anchor: 'Dialog anchors to the <b>TIMER</b> (mechanism)',
+    options: [
+      'The timer counts down your mission.',
+      'You have until the timer hits zero.',
+      'When the timer runs out, the mission ends.',
+      'Finish before the timer hits zero.',
+    ]
+  },
+  {
+    step: '9/10',
+    anchor: 'Dialog anchors to the <b>SCORE panel</b> (mechanism)',
+    options: [
+      'Film more, save batteries, finish fast — all three grow your score.',
+      'Score rewards film coverage, batteries saved, and time left on the clock.',
+      'More filming, fewer crashes, faster finish = bigger score.',
+      'Your score goes up for film, batteries kept, and a quick finish.',
+    ]
+  },
+  {
+    step: '10/10',
+    anchor: 'Dialog anchors to the <b>CONTROLLER</b> (A button to deploy)',
+    options: [
+      'Press A to deploy to Tektite Reef.',
+      'Ready? Press A to launch Mission 1.',
+      'Press A to begin the first dive.',
+      'A button deploys the RangerBot.',
+    ]
+  },
+];
+
+const choices = new Array(QUESTIONS.length).fill(null);
+let current = 0;
+
+function render() {
+  const q = QUESTIONS[current];
+  const wrap = document.getElementById('card-wrap');
+  document.getElementById('qn').textContent = current + 1;
+  document.getElementById('prog-fill').style.width = ((current + 1) / QUESTIONS.length * 100) + '%';
+
+  const letters = ['A', 'B', 'C', 'D'];
+  wrap.innerHTML = `
+    <div class="card">
+      <div class="q-header">STEP ${q.step}</div>
+      <div class="q-anchor">${q.anchor}</div>
+      <div class="options">
+        ${q.options.map((opt, i) => `
+          <button class="option ${choices[current] === i ? 'selected' : ''}" data-idx="${i}">
+            <span class="letter">${letters[i]}</span>${opt}
+          </button>
+        `).join('')}
+      </div>
+      <div class="nav">
+        <button id="prev" ${current === 0 ? 'disabled' : ''}>← BACK</button>
+        <button id="next" class="next" ${choices[current] === null ? 'disabled' : ''}>
+          ${current === QUESTIONS.length - 1 ? 'SEE RESULTS →' : 'NEXT →'}
+        </button>
+      </div>
+    </div>
+  `;
+
+  wrap.querySelectorAll('.option').forEach(btn => {
+    btn.addEventListener('click', () => {
+      choices[current] = parseInt(btn.dataset.idx);
+      // Auto-advance after small delay
+      wrap.querySelectorAll('.option').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      setTimeout(() => {
+        if (current < QUESTIONS.length - 1) { current++; render(); }
+        else { showResults(); }
+      }, 250);
+    });
+  });
+  wrap.querySelector('#prev').addEventListener('click', () => { if (current > 0) { current--; render(); } });
+  wrap.querySelector('#next').addEventListener('click', () => {
+    if (current < QUESTIONS.length - 1) { current++; render(); }
+    else showResults();
+  });
+}
+
+function showResults() {
+  document.getElementById('card-wrap').style.display = 'none';
+  document.getElementById('prog-text').innerHTML = 'ALL DONE — YOUR TUTORIAL COPY';
+  document.getElementById('prog-fill').style.width = '100%';
+  const letters = ['A', 'B', 'C', 'D'];
+  const r = document.getElementById('results');
+  r.classList.add('active');
+  let html = '';
+  QUESTIONS.forEach((q, i) => {
+    const choice = choices[i];
+    if (choice === null) return;
+    html += `
+      <div class="result-row">
+        <div class="step">STEP ${q.step} — Option ${letters[choice]}</div>
+        <div class="anchor">${q.anchor}</div>
+        <div class="text">${q.options[choice]}</div>
+      </div>
+    `;
+  });
+  const summary = choices.map((c, i) =>
+    `${QUESTIONS[i].step.replace('/', ' of ')}: ${letters[c]}`
+  ).join(' · ');
+  const letterList = choices.map(c => c !== null ? letters[c] : '?').join('');
+  html += `
+    <div class="result-summary">
+      PASTE THIS IN CHAT:<br>
+      ${letterList}
+    </div>
+    <button class="copy-btn" onclick="navigator.clipboard.writeText('${letterList}').then(()=>{this.textContent='COPIED!'})">📋 COPY ANSWER STRING</button>
+  `;
+  r.innerHTML = html;
+}
+
+render();
+</script>
+</body>
+</html>
